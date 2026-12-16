@@ -26,7 +26,7 @@ if __name__ == "__main__":
 
     RANK = 8
     ALPHA = 8
-    lr = 1e-3
+    lr = 2e-3
     train_batch, eval_batch = 16, 16
 
     train_raw = read_file("dataset/PennTreeBank/ptb.train.txt")
@@ -72,6 +72,8 @@ if __name__ == "__main__":
         train_loop(train_loader, optimizer, model)
         ppl_dev, _ = eval_loop(dev_loader, model)
         pbar.set_description("Dev PPL: %f" % ppl_dev)
+        # one line per epoch, so the log keeps the whole dev curve (plateau vs still descending)
+        tqdm.write(f"epoch {epoch + 1}: dev PPL {ppl_dev:.2f}")
 
         if ppl_dev < best_ppl:
             best_ppl = ppl_dev
@@ -91,4 +93,4 @@ if __name__ == "__main__":
     best_model.to(DEVICE)
     final_ppl, _ = eval_loop(test_loader, best_model)
     print("Test PPL:", final_ppl)
-    print("Target check: PPL < 250 ->", final_ppl < 250, "| PPL < 1.A (33.68) ->", final_ppl < 33.68)
+    print("Target check: PPL < 250 ->", final_ppl < 250, "| PPL < 1.A (30.39) ->", final_ppl < 30.39)
