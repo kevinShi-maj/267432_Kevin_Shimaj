@@ -25,7 +25,7 @@ if __name__ == "__main__":
     DEVICE = "cuda:0" if torch.cuda.is_available() else "cpu"
 
     RANK = 16
-    ALPHA = 16
+    ALPHA = 8
     lr = 2e-3
     train_batch, eval_batch = 16, 16
 
