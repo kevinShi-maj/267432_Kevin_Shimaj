@@ -24,8 +24,8 @@ if __name__ == "__main__":
 
     DEVICE = "cuda:0" if torch.cuda.is_available() else "cpu"
 
-    RANK = 8
-    ALPHA = 8
+    RANK = 16
+    ALPHA = 16
     lr = 2e-3
     train_batch, eval_batch = 16, 16
 
@@ -58,6 +58,14 @@ if __name__ == "__main__":
         if "lora_B" in name:
             assert torch.count_nonzero(p).item() == 0, f"{name} is not zero-initialised — ΔW != 0 at start!"
     print("check OK: all lora_B zero-initialised (ΔW = 0 at step 0)\n")
+
+    # Epoch 0 (row B0 of the report): with B = 0 the model is exactly the pre-trained
+    # GPT2, so this is its zero-shot PPL on PTB, the point LoRA starts from. It is only
+    # printed, not used for model selection, and it consumes no random numbers, so the
+    # training run that follows is unchanged.
+    ppl_dev_0, _ = eval_loop(dev_loader, model)
+    ppl_test_0, _ = eval_loop(test_loader, model)
+    print(f"epoch 0 (pre-trained GPT2, no LoRA update): dev PPL {ppl_dev_0:.2f} | test PPL {ppl_test_0:.2f}\n")
 
     optimizer = optim.AdamW((p for p in model.parameters() if p.requires_grad), lr=lr)
 
