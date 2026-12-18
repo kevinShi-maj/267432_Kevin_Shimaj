@@ -128,7 +128,15 @@ if __name__ == "__main__":
             if best_f1 > best_dev_f1_overall:
                 best_dev_f1_overall = best_f1
                 os.makedirs("bin", exist_ok=True)
-                torch.save(best_model.state_dict(), "bin/best_model_%s.pt" % model_key)
+                # label ids come from set() iteration order, which changes between Python
+                # processes: the vocabularies are saved with the weights (lab-05, "Saving the model")
+                saving_object = {
+                    "model": best_model.state_dict(),
+                    "slot2id": lang.slot2id,
+                    "intent2id": lang.intent2id,
+                    "model_name": cfg['model_name'],
+                }
+                torch.save(saving_object, "bin/best_model_%s.pt" % model_key)
 
             # free GPU memory before the next run 
             del model, best_model
