@@ -1,6 +1,9 @@
-# Training and evaluation loops for Part 1.B. The model is a GPT2LMHeadModel subclass
-# and returns its own loss, so no criterion is built here, unlike in 1.A. Perplexity is
-# still aggregated token-weighted across batches, to stay comparable with 1.A.
+"""Training and evaluation loops for Part 1.B.
+
+The model is a GPT2LMHeadModel subclass and returns its own loss, so no criterion
+is built here, unlike in 1.A. Perplexity is still token-weighted across batches,
+to stay comparable with 1.A.
+"""
 
 import math
 import torch
@@ -8,6 +11,7 @@ from tqdm import tqdm
 
 
 def param_stats(model):
+    """Print total, trainable and frozen parameter counts; return (total, trainable)."""
     total = sum(p.numel() for p in model.parameters())
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"total params:     {total:,}")
@@ -26,6 +30,10 @@ def freeze_non_lora(model):
 
 
 def train_loop(data, optimizer, model):
+    """Train for one epoch; return the token-weighted mean cross-entropy.
+
+    Same as 1.A, but the loss is output.loss (shift done inside GPT2LMHeadModel).
+    """
     model.train()
     loss_array = []
     number_of_tokens = []
@@ -46,6 +54,7 @@ def train_loop(data, optimizer, model):
 
 
 def eval_loop(data, model):
+    """Return (perplexity, mean loss) on one split, without gradient."""
     model.eval()
     loss_array = []
     number_of_tokens = []
@@ -58,5 +67,6 @@ def eval_loop(data, model):
             number_of_tokens.append(n_tokens)
 
     loss_to_return = sum(loss_array) / sum(number_of_tokens)
+    # PPL = exp(mean per-token negative log-likelihood)
     ppl = math.exp(loss_to_return)
     return ppl, loss_to_return

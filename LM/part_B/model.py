@@ -1,3 +1,9 @@
+"""Hand-written LoRA (Hu et al., 2021) on Q, K, V of pre-trained GPT2; no PEFT.
+
+LoRALinear, the attention subclass and GPT2_LoRA are own code;
+CustomGPT2Attention.forward is copied from transformers v4.38.0.
+"""
+
 from typing import Optional, Tuple, Union
 
 import torch
@@ -13,7 +19,10 @@ class LoRALinear(nn.Module):
     The rank bottleneck encodes the paper's assumption that the weight update needed
     to adapt the model has a low intrinsic rank. Scaling by alpha / rank keeps the
     size of the update roughly constant when rank changes, so the two can be tuned
-    independently.
+    independently. forward returns only the update; the frozen W0 x is added by
+    CustomGPT2Attention.
+
+    Own implementation.
     """
 
     def __init__(self, d_model: int, rank: int, alpha: int):
@@ -27,12 +36,15 @@ class LoRALinear(nn.Module):
         self.reset_lora_parameters()
 
     def reset_lora_parameters(self):
-        # Zeroing B makes the whole update B(A(x)) vanish at step 0, so fine-tuning
-        # starts exactly at the pre-trained weights instead of perturbing them.
+        """A ~ N(0, 1), B = 0: the update is zero at step 0 (paper sec. 4.1).
+
+        Fine-tuning therefore starts exactly from pre-trained GPT2.
+        """
         nn.init.normal_(self.lora_A.weight)
         nn.init.zeros_(self.lora_B.weight)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Return the low-rank update (alpha / rank) * B(A(x)), shape of x."""
         return self.lora_B(self.lora_A(x)) * self.scaling
 
 
@@ -43,6 +55,8 @@ class CustomGPT2Attention(GPT2Attention):
     3 * d_model), so the adapters cannot wrap them individually. They are instead
     applied to the same input and added to the three slices after the split, which
     is equivalent to adapting Wq, Wk and Wv separately.
+
+    Own code, except forward (see its docstring).
     """
 
     def __init__(self, config, rank, alpha):
@@ -52,8 +66,6 @@ class CustomGPT2Attention(GPT2Attention):
         self.lora_k = LoRALinear(d_model, rank, alpha)
         self.lora_v = LoRALinear(d_model, rank, alpha)
 
-    # Body copied verbatim from transformers v4.38.0 so that the attention internals
-    # stay in sync with the pinned version; only the three additions below are ours.
     def forward(
         self,
         hidden_states: Optional[Tuple[torch.FloatTensor]],
@@ -65,6 +77,11 @@ class CustomGPT2Attention(GPT2Attention):
         use_cache: Optional[bool] = False,
         output_attentions: Optional[bool] = False,
     ) -> Tuple[Union[torch.Tensor, Tuple[torch.Tensor]], ...]:
+        """Copied from GPT2Attention.forward, transformers v4.38.0.
+
+        Only change: the three LoRA deltas added to Q, K, V after the c_attn split
+        (marked below). The cross-attention branch is untouched (unused by GPT2).
+        """
         if encoder_hidden_states is not None:
             if not hasattr(self, "q_attn"):
                 raise ValueError(
@@ -77,6 +94,7 @@ class CustomGPT2Attention(GPT2Attention):
             attention_mask = encoder_attention_mask
         else:
             query, key, value = self.c_attn(hidden_states).split(self.split_size, dim=2)
+            # --- LoRA (own addition): add the low-rank deltas to Q, K, V ---
             query = query + self.lora_q(hidden_states)
             key = key + self.lora_k(hidden_states)
             value = value + self.lora_v(hidden_states)
@@ -115,6 +133,7 @@ class GPT2_LoRA(GPT2LMHeadModel):
     """Pre-trained GPT2 whose attention blocks are replaced by LoRA-adapted ones.
 
     Build with `GPT2_LoRA.from_pretrained("openai-community/gpt2", rank=r, alpha=a)`.
+    Own code.
     """
 
     def __init__(self, *model_args, rank, alpha, **model_kwargs):
@@ -129,10 +148,13 @@ class GPT2_LoRA(GPT2LMHeadModel):
             block.attn = new_attn
 
     def _init_weights(self, module):
-        # from_pretrained() re-initialises whatever the checkpoint does not provide,
-        # which includes every adapter. Left to the default GPT2 rule, lora_B would be
-        # filled from a normal distribution and the update would no longer be zero at
-        # step 0, so the adapter init has to be re-asserted here.
+        """Run the GPT2 init, then re-assert the LoRA init (B = 0).
+
+        from_pretrained() re-initialises whatever the checkpoint does not provide,
+        which includes every adapter. Left to the default GPT2 rule, lora_B would be
+        filled from a normal distribution and the update would no longer be zero at
+        step 0.
+        """
         super()._init_weights(module)
         if isinstance(module, LoRALinear):
             module.reset_lora_parameters()

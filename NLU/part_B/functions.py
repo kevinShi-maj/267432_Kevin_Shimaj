@@ -1,5 +1,6 @@
+"""Training and evaluation loops for Part 2.B; same structure as 2.A."""
+
 import torch
-import torch.nn as nn
 from sklearn.metrics import classification_report
 
 from conll import evaluate
@@ -7,6 +8,7 @@ from utils import IGNORE_ID
 
 
 def train_loop(data, optimizer, criterion_slots, criterion_intents, model):
+    """Train for one epoch with loss = CE_intent + CE_slot; return per-batch losses."""
     model.train()
     loss_array = []
 
@@ -26,6 +28,11 @@ def train_loop(data, optimizer, criterion_slots, criterion_intents, model):
 
 
 def eval_loop(data, criterion_slots, criterion_intents, model, lang):
+    """Return (conll slot results, intent classification report, losses).
+
+    Slot predictions are read only at first-subtoken positions and paired with
+    the original words, so conll scores word-level labels as in 2.A.
+    """
     model.eval()
     loss_array = []
 

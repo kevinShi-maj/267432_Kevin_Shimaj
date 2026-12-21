@@ -1,4 +1,8 @@
-# Part 2.A — GPT2-style decoder from Part 1.A with two task heads (intent + slots).
+"""Part 1.A decoder with two heads for joint intent and slot prediction.
+
+Internal dropout of 1.A removed; one dropout layer before both heads
+(Step 2, final p = 0 because 0.1 hurt).
+"""
 
 import torch
 import torch.nn as nn
@@ -6,6 +10,8 @@ import torch.nn.functional as F
 
 
 class MultiHeadAttention(nn.Module):
+    """Causal multi-head self-attention. Same as Part 1.A, without dropout."""
+
     def __init__(self, d_model, n_heads):
         super().__init__()
         assert d_model % n_heads == 0
@@ -18,6 +24,7 @@ class MultiHeadAttention(nn.Module):
         self.out_proj = nn.Linear(d_model, d_model)
 
     def forward(self, x, mask):
+        """Map (B, L, d_model) to (B, L, d_model) under the (1, 1, L, L) causal mask."""
         B, L, d_model = x.size()
 
         q = self.w_q(x)
@@ -40,6 +47,8 @@ class MultiHeadAttention(nn.Module):
 
 
 class FeedForward(nn.Module):
+    """Position-wise MLP with GELU. Same as Part 1.A, without dropout."""
+
     def __init__(self, d_model, hidden_dim):
         super().__init__()
         self.net = nn.Sequential(
@@ -49,10 +58,13 @@ class FeedForward(nn.Module):
         )
 
     def forward(self, x):
+        """Apply the MLP independently to every position: (B, L, d_model)."""
         return self.net(x)
 
 
 class TransformerBlock(nn.Module):
+    """Pre-LayerNorm block, same as Part 1.A without dropout."""
+
     def __init__(self, d_model, n_heads, ff_dim):
         super().__init__()
         self.ln1 = nn.LayerNorm(d_model)
@@ -61,6 +73,7 @@ class TransformerBlock(nn.Module):
         self.ff = FeedForward(d_model, ff_dim)
 
     def forward(self, x, mask):
+        """Run one block on (B, L, d_model) with the given causal mask."""
         x = x + self.attn(self.ln1(x), mask)
         x = x + self.ff(self.ln2(x))
         return x
@@ -105,6 +118,15 @@ class GPT2(nn.Module):
         self.register_buffer("mask", mask)
 
     def forward(self, idx, seq_lens):
+        """Predict slots for every position and the intent from cls.
+
+        Args:
+            idx: (B, L) word ids, cls last, right-padded.
+            seq_lens: (B,) real lengths, cls included.
+
+        Returns:
+            slot logits (B, L, slots_size), intent logits (B, n_intents).
+        """
         B, L = idx.shape
         assert L <= self.pos_emb_size
 

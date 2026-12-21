@@ -1,4 +1,8 @@
-# Part 1.B — fine-tune pre-trained GPT2 on Penn TreeBank with hand-written LoRA.
+"""Part 1.B: fine-tune pre-trained GPT2 on Penn TreeBank with hand-written LoRA.
+
+LoRA on Q, K, V of every attention block, everything else frozen.
+Final config: rank 16, alpha 8 (scaling 0.5), AdamW lr 2e-3, single seed 42.
+"""
 
 from functions import param_stats, freeze_non_lora, train_loop, eval_loop
 from model import GPT2_LoRA
@@ -59,14 +63,13 @@ if __name__ == "__main__":
             assert torch.count_nonzero(p).item() == 0, f"{name} is not zero-initialised — ΔW != 0 at start!"
     print("check OK: all lora_B zero-initialised (ΔW = 0 at step 0)\n")
 
-    # Epoch 0 (row B0 of the report): with B = 0 the model is exactly the pre-trained
-    # GPT2, so this is its zero-shot PPL on PTB, the point LoRA starts from. It is only
-    # printed, not used for model selection, and it consumes no random numbers, so the
-    # training run that follows is unchanged.
+    # Epoch 0 (report row B0): with B = 0 this is the zero-shot PPL of pre-trained
+    # GPT2 on PTB. Printed only; it uses no random numbers, so training is unchanged.
     ppl_dev_0, _ = eval_loop(dev_loader, model)
     ppl_test_0, _ = eval_loop(test_loader, model)
     print(f"epoch 0 (pre-trained GPT2, no LoRA update): dev PPL {ppl_dev_0:.2f} | test PPL {ppl_test_0:.2f}\n")
 
+    # only the trainable LoRA parameters are passed to the optimizer
     optimizer = optim.AdamW((p for p in model.parameters() if p.requires_grad), lr=lr)
 
     n_epochs = 20
@@ -80,7 +83,7 @@ if __name__ == "__main__":
         train_loop(train_loader, optimizer, model)
         ppl_dev, _ = eval_loop(dev_loader, model)
         pbar.set_description("Dev PPL: %f" % ppl_dev)
-        # one line per epoch, so the log keeps the whole dev curve (plateau vs still descending)
+        # keep the full dev curve in the log
         tqdm.write(f"epoch {epoch + 1}: dev PPL {ppl_dev:.2f}")
 
         if ppl_dev < best_ppl:
@@ -101,4 +104,5 @@ if __name__ == "__main__":
     best_model.to(DEVICE)
     final_ppl, _ = eval_loop(test_loader, best_model)
     print("Test PPL:", final_ppl)
+    # 30.39 = test PPL of the best 1.A model
     print("Target check: PPL < 250 ->", final_ppl < 250, "| PPL < 1.A (30.39) ->", final_ppl < 30.39)

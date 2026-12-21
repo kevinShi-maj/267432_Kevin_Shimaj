@@ -1,4 +1,10 @@
-from functions import *
+"""Part 2.B: fine-tune BERT and GPT2 on ATIS for joint intent and slot filling.
+
+Each model is trained with 5 seeds; test Slot F1 (conll) and Intent Accuracy
+are reported as mean +- std.
+"""
+
+from functions import train_loop, eval_loop
 from model import BertForNLU, GPT2ForNLU
 from utils import IGNORE_ID, load_data, create_dev_set, Lang, get_dataloaders
 
@@ -14,6 +20,7 @@ from transformers import AutoTokenizer
 from tqdm import tqdm
 
 
+# lr of each model picked on dev from the grid in the report
 MODEL_CONFIGS = {
     "bert": {
         "model_name": "bert-base-uncased",
@@ -39,7 +46,7 @@ if __name__ == "__main__":
 
     train_batch, eval_batch = 32, 64
     n_epochs = 30
-    patience_max = 3
+    patience_max = 3  # lab value: pre-trained backbones converge smoothly
 
     tmp_train_raw = load_data(os.path.join("dataset", "ATIS", "train.json"))
     test_raw = load_data(os.path.join("dataset", "ATIS", "test.json"))
@@ -107,6 +114,8 @@ if __name__ == "__main__":
                     best_model = copy.deepcopy(model).to("cpu")
                     patience = patience_max
                 elif f1_dev > 0:
+                    # F1 = 0 = collapsed all-O phase, the model cannot be judged yet:
+                    # those epochs do not consume patience
                     patience -= 1
                 if patience <= 0:
                     break
@@ -138,7 +147,7 @@ if __name__ == "__main__":
                 }
                 torch.save(saving_object, "bin/best_model_%s.pt" % model_key)
 
-            # free GPU memory before the next run 
+            # free GPU memory before the next run
             del model, best_model
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()

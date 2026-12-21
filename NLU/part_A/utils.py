@@ -1,4 +1,8 @@
-# Part 2.A — ATIS loading and preprocessing (lab-05 pipeline).
+"""ATIS loading and preprocessing for Part 2.A (lab 05 pipeline).
+
+Own change vs lab: the cls token is appended at the END of each utterance,
+because the model is decoder-only.
+"""
 
 import json
 from collections import Counter
@@ -13,6 +17,7 @@ PAD_TOKEN = 0
 
 
 def load_data(path):
+    """Load a JSON list of {utterance, slots, intent} samples."""
     with open(path) as f:
         return json.loads(f.read())
 
@@ -22,6 +27,8 @@ def create_dev_set(tmp_train_raw, portion=0.10):
 
     Intents occurring once cannot be stratified, so they go straight into train.
     random_state is fixed: every experiment of the ladder sees the same split.
+
+    Lab 05 code, unchanged.
     """
     intents = [x['intent'] for x in tmp_train_raw]
     count_y = Counter(intents)
@@ -48,6 +55,12 @@ def create_dev_set(tmp_train_raw, portion=0.10):
 
 
 class Lang():
+    """Word, slot and intent vocabularies.
+
+    Words come from train only (OOV -> 'unk'); labels from the whole corpus (no
+    unk). The 'cls' slot label shares PAD_TOKEN, so the slot loss ignores it.
+    """
+
     def __init__(self, words, intents, slots, cutoff=0, cls=True):
         self.word2id = self.w2id(words, cutoff=cutoff, unk=True, cls=cls)
         self.slot2id = self.lab2id(slots, cls=cls)
@@ -58,6 +71,7 @@ class Lang():
         self.id2intent = {v: k for k, v in self.intent2id.items()}
 
     def w2id(self, elements, cutoff=None, unk=True, cls=True):
+        """Map words to ids; pad, unk and cls first, then words seen > cutoff times."""
         vocab = {'pad': PAD_TOKEN}
         if unk:
             vocab['unk'] = len(vocab)
@@ -70,6 +84,7 @@ class Lang():
         return vocab
 
     def lab2id(self, elements, pad=True, cls=True):
+        """Map labels to ids, optionally with pad (= 0) and cls (= pad id)."""
         vocab = {}
         if pad:
             vocab['pad'] = PAD_TOKEN
@@ -83,6 +98,8 @@ class Lang():
 
 
 class IntentsAndSlots(data.Dataset):
+    """Map utterances, slots and intents to ids; one cls is appended per utterance."""
+
     def __init__(self, dataset, lang, unk='unk', cls='cls', add_cls=True):
         self.utterances = []
         self.intents = []
@@ -104,18 +121,22 @@ class IntentsAndSlots(data.Dataset):
         return len(self.utterances)
 
     def __getitem__(self, idx):
+        """Return one sample as id tensors plus the intent id."""
         utt = torch.Tensor(self.utt_ids[idx])
         slots = torch.Tensor(self.slot_ids[idx])
         intent = self.intent_ids[idx]
         return {'utterance': utt, 'slots': slots, 'intent': intent}
 
     def mapping_lab(self, data, mapper):
+        """Map a list of labels to ids."""
         return [mapper[x] if x in mapper else mapper[self.unk] for x in data]
 
     def mapping_seq(self, data, mapper):
+        """Map each space-separated sequence to ids (OOV -> unk) and append cls."""
         res = []
         for seq in data:
             tmp_seq = []
+            # whitespace tokenization: one token per word, word-level vocabulary
             for x in seq.split():
                 if x in mapper:
                     tmp_seq.append(mapper[x])
@@ -130,6 +151,10 @@ class IntentsAndSlots(data.Dataset):
 
 
 def collate_fn(data, device):
+    """Right-pad utterances and slots with PAD_TOKEN, move the batch to device.
+
+    slots_len counts the cls token.
+    """
     def merge(sequences):
         # right-pad every sequence with PAD_TOKEN to the batch max length
         lengths = [len(seq) for seq in sequences]
@@ -158,6 +183,7 @@ def collate_fn(data, device):
 
 
 def get_dataloaders(train_raw, dev_raw, test_raw, lang, device, train_batch=128, eval_batch=64):
+    """Build train/dev/test DataLoaders; only train is shuffled."""
     train_dataset = IntentsAndSlots(train_raw, lang)
     dev_dataset = IntentsAndSlots(dev_raw, lang)
     test_dataset = IntentsAndSlots(test_raw, lang)

@@ -1,9 +1,16 @@
+"""Pre-trained BERT and GPT2 backbones with new intent and slot heads.
+
+All parameters are fine-tuned; both heads are freshly initialised linear layers.
+"""
+
 import torch
 import torch.nn as nn
 from transformers import BertModel, GPT2Model
 
 
 class BertForNLU(nn.Module):
+    """BERT encoder + slot head on every token and intent head on [CLS]."""
+
     def __init__(self, n_slots, n_intents, model_name="bert-base-uncased"):
         super().__init__()
         self.bert = BertModel.from_pretrained(model_name)
@@ -13,6 +20,15 @@ class BertForNLU(nn.Module):
 
     # slots_len unused: kept so both models share the same call signature
     def forward(self, input_ids, attention_mask, slots_len=None):
+        """Predict slots for every subtoken and the intent from [CLS].
+
+        Args:
+            input_ids, attention_mask: (B, L) from the BERT tokenizer.
+            slots_len: unused, kept for a common signature with GPT2ForNLU.
+
+        Returns:
+            slot logits (B, L, n_slots), intent logits (B, n_intents).
+        """
         out = self.bert(input_ids=input_ids, attention_mask=attention_mask)
         seq = out.last_hidden_state              # (B, L, d_model)
         slots = self.slot_out(seq)               # (B, L, n_slots)
@@ -22,6 +38,8 @@ class BertForNLU(nn.Module):
 
 
 class GPT2ForNLU(nn.Module):
+    """GPT2 decoder + slot head on every token and intent head on the last token."""
+
     def __init__(self, n_slots, n_intents, model_name="openai-community/gpt2"):
         super().__init__()
         self.gpt2 = GPT2Model.from_pretrained(model_name)
@@ -30,6 +48,15 @@ class GPT2ForNLU(nn.Module):
         self.intent_out = nn.Linear(d_model, n_intents)
 
     def forward(self, input_ids, attention_mask, slots_len):
+        """Predict slots for every subtoken and the intent from the last real token.
+
+        Args:
+            input_ids, attention_mask: (B, L) from the GPT2 tokenizer, right-padded.
+            slots_len: (B,) real (non-pad) lengths = attention_mask.sum(1).
+
+        Returns:
+            slot logits (B, L, n_slots), intent logits (B, n_intents).
+        """
         out = self.gpt2(input_ids=input_ids, attention_mask=attention_mask)
         seq = out.last_hidden_state
         slots = self.slot_out(seq)

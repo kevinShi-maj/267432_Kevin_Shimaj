@@ -1,4 +1,10 @@
-from functions import *
+"""Part 2.A: train the decoder from scratch on ATIS for joint intent and slots.
+
+Reports test Slot F1 (conll) and Intent Accuracy as mean +- std over 5 seeds.
+Final config: d_model 128, 1 head, 1 layer, ff 512, no dropout, AdamW lr 2e-3.
+"""
+
+from functions import train_loop, eval_loop, init_weights
 from model import GPT2
 from utils import PAD_TOKEN, load_data, create_dev_set, Lang, get_dataloaders
 
@@ -16,8 +22,6 @@ from tqdm import tqdm
 if __name__ == "__main__":
     DEVICE = "cuda:0" if torch.cuda.is_available() else "cpu"
 
-    # ---- experiment config -------------------------------------------------
-    # Final config (ladder closed): 128/1/1/512 @ lr=2e-3, no dropout (0.1 hurt).
     lr = 2e-3
     d_model = 128
     n_heads = 1
@@ -32,7 +36,6 @@ if __name__ == "__main__":
     # lab default is 3, but one ATIS epoch = ~35 updates: rescaled to 10 based on
     # the longest no-improvement stall (10 epochs) seen in the diagnostic F1 curve
     patience_max = 10
-    # ------------------------------------------------------------------------
 
     tmp_train_raw = load_data(os.path.join("dataset", "ATIS", "train.json"))
     test_raw = load_data(os.path.join("dataset", "ATIS", "test.json"))

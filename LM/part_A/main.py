@@ -1,4 +1,10 @@
-from functions import *
+"""Part 1.A: train a GPT2-style LM from scratch on Penn TreeBank, report test PPL.
+
+Final config (report, run #18): d_model 256, 8 heads, 6 layers, ff 1024,
+dropout 0.2, AdamW lr 2e-3, single seed 42.
+"""
+
+from functions import train_loop, eval_loop, init_weights
 from model import GPT2
 from utils import read_file, get_dataloaders
 
@@ -45,7 +51,7 @@ if __name__ == "__main__":
         n_heads=8,
         num_layers=6,
         ff_dim=1024,
-        dropout=0.2, 
+        dropout=0.2,
     ).to(DEVICE)
     model.apply(init_weights)
 
@@ -53,6 +59,8 @@ if __name__ == "__main__":
     criterion_train = nn.CrossEntropyLoss(ignore_index=tokenizer.pad_token_id)
     criterion_eval  = nn.CrossEntropyLoss(ignore_index=tokenizer.pad_token_id)
 
+    # early stopping on dev PPL, patience 3 (lab scheme); the reported number is
+    # the test PPL of the best-dev model
     n_epochs = 100
     patience = 3
     best_ppl = math.inf

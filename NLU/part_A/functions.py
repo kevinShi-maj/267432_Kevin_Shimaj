@@ -1,4 +1,4 @@
-# Part 2.A — train/eval loops and helpers (lab-05 structure).
+"""Training and evaluation loops for Part 2.A (lab 05 structure)."""
 
 import torch
 import torch.nn as nn
@@ -8,6 +8,7 @@ from conll import evaluate
 
 
 def train_loop(data, optimizer, criterion_slots, criterion_intents, model):
+    """Train for one epoch with loss = CE_intent + CE_slot; return per-batch losses."""
     model.train()
     loss_array = []
 
@@ -27,6 +28,11 @@ def train_loop(data, optimizer, criterion_slots, criterion_intents, model):
 
 
 def eval_loop(data, criterion_slots, criterion_intents, model, lang):
+    """Return (conll slot results, intent classification report, losses).
+
+    Slots are decoded as (word, label) pairs, cls position excluded, for
+    conll.evaluate; intent accuracy comes from sklearn's classification_report.
+    """
     model.eval()
     loss_array = []
 
@@ -79,6 +85,10 @@ def eval_loop(data, criterion_slots, criterion_intents, model, lang):
 
 
 def init_weights(mat):
+    """Lab init: Linear weights U(-0.01, 0.01), biases 0.01.
+
+    Embeddings and LayerNorm keep the PyTorch defaults.
+    """
     for m in mat.modules():
         if type(m) in [nn.Linear]:
             torch.nn.init.uniform_(m.weight, -0.01, 0.01)
