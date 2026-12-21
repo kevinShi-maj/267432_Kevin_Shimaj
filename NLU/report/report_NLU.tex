@@ -72,26 +72,26 @@ This report covers joint intent classification and slot filling on the ATIS corp
 \section{Implementation details}
 \textbf{Part 2.A.} For every run I followed the setup suggested in the lab. I held out 10\% of the training data for development, stratified on the intent labels, and selected every model on its slot F1. Since the model is a causal decoder, each word sees only the words before it, so I appended the classification token at the end of the sentence, the only position that sees every word. Its slot label is the padding index, so it never enters the slot loss.
 
-The lab sums the intent and slot cross entropies, with the slot part ignoring padding, and asks whether they could be combined in another way. A natural option is a weighted sum $\lambda\,\mathcal{L}_{\text{slot}}+(1-\lambda)\,\mathcal{L}_{\text{intent}}$, where $\lambda$ sets how much each task counts, or weights learned during training \cite{kendall2018multitask}. I did not test it: all my runs use the plain sum, which weighs the two tasks equally.
+The lab sums the intent and slot cross entropies and asks whether they could be combined differently. I tested the learned weighting of \cite{kendall2018multitask}: the loss becomes $\sum_k e^{-s_k}\mathcal{L}_k+\tfrac{1}{2}s_k$ with a trainable $s_k$ per task ($s_k=0$ gives the plain sum). On the same five seeds the test slot F1 went from 0.880 to 0.890 (paired $t$-test $p=0.06$), within seed noise, so I kept the sum (Table~\ref{tab:final}). The weights $e^{-s_k}$ kept a ratio near 1 and grew with training, as they approach $1/(2\mathcal{L}_k)$ and both training losses fall below 0.1: it acted as a growing loss scale, not as a task balance.
 
 Before tuning anything I had to fix early stopping. After each epoch I compute the development slot F1, and training stops when it has not improved for a number of epochs called patience. The lab patience of 3 worked in the language modeling task, where one epoch is over 5,000 updates, but an ATIS epoch is only 35 updates (4.5k sentences, batch 128). Early in training the model tags every word as O, the most frequent tag, so it finds no entity and its slot F1 is zero. With patience 3 every run stopped inside this phase, after 4 to 6 epochs, with an intent accuracy of 0.708, the share of the most frequent intent (Table~\ref{tab:parta}, rows 1 and 2). Ignoring epochs with zero F1 was not enough (row 3), because here the F1 is often small but not exactly zero. So I trained once without early stopping (Figure~\ref{fig:diag}). The curve shows a lucky peak at epoch 1, the zero-F1 phase, and a steady climb with up to 10 epochs between two improvements. I then set the patience to 10, still skipping zero-F1 epochs.
 
-With this protocol the learning rate sweep on the tiny model chose $5\mathrm{e}{-3}$, and $1\mathrm{e}{-2}$ showed that a larger step does not do better. A rate tuned on the tiny model, however, can be too large for bigger models, which could then lose only because of their step size. So, during the capacity search, when a step made things worse and its curve looked unstable (sudden drops of the development F1), I gave it one extra run at $2\mathrm{e}{-3}$ before rejecting it. Width 256 and a second layer improved with the lower rate but stayed below the 128/1/1 model. Only for the feed-forward expansion to 512 did the extra run change the decision.
+With this protocol the learning rate sweep on the tiny model chose $5\mathrm{e}{-3}$; $1\mathrm{e}{-2}$ did not do better. A rate tuned on the tiny model, however, can be too large for bigger models, which could then lose only because of their step size. So, during the capacity search, when a step made things worse and its curve looked unstable (sudden drops of the development F1), I gave it one extra run at $2\mathrm{e}{-3}$ before rejecting it. Width 256 and a second layer improved with the lower rate but stayed below the 128/1/1 model. Only for the feed-forward expansion to 512 did the extra run change the decision.
 
-Dropout ($p=0.1$) before the two heads lowered the development slot F1 from 0.949 to 0.938 (row 17). Dropout fights overfitting, where the development score falls while the model keeps fitting the training set. This never happened in my runs: the development F1 grew and then stayed flat, and early stopping already ended training there. With nothing to fix, it only hid 10\% of the features the heads read, making training noisier.
+Dropout ($p=0.1$) before the two heads lowered the development slot F1 from 0.949 to 0.938 (row 17). Dropout fights overfitting, which never appeared in my runs: the development F1 grew and then stayed flat, where early stopping already ended training. With nothing to fix, it only hid 10\% of the features the heads read, making training noisier.
 
 \textbf{Part 2.B.} Both backbones keep the two heads and the data protocol of part 2.A, and only the word vocabulary is replaced by the pretrained tokenizers. One word can be split into several subwords but carries a single label, so I put the label on the first subtoken of each word and gave every other position the ignore index of the loss, following \cite{chen2019bertjoint}. I read the mapping from the tokenizer's word alignment, not by splitting text by hand, and at evaluation I mapped the first-subtoken predictions back to the words. For the intent, BERT reads the CLS token at position 0, which sees the whole sentence thanks to bidirectional attention, while GPT-2 reads the last real token, found through the attention mask. I fully fine-tuned both models with AdamW.
 
 For BERT I used the learning rate grid recommended by \cite{devlin2019bert}. The three rates tied within the run-to-run variation of about 0.002 development F1, so I picked $5\mathrm{e}{-5}$, the fastest to converge. GPT-2 also tied, and I chose $1\mathrm{e}{-4}$ because $5\mathrm{e}{-5}$ hit the epoch limit still improving and $2\mathrm{e}{-4}$ was noisier.
 
 \section{Results}
-Slots are evaluated with the conll script, which counts a slot as correct only when the whole entity is right, and intents with accuracy. Every choice is made on the development set, and the final scores are test means over seeds 0 to 4 (Table~\ref{tab:final}). Table~\ref{tab:parta} lists every part 2.A run, including the three that my first early-stopping rules ended too early, and Table~\ref{tab:partb} the part 2.B grid.
+Slots are evaluated with the conll script, which counts a slot as correct only when the whole entity is right, and intents with accuracy. Every choice is made on the development set, and the final scores are test means over seeds 0 to 4 (Table~\ref{tab:final}). Table~\ref{tab:parta} lists every part 2.A run and Table~\ref{tab:partb} the part 2.B grid.
 
-The part 2.A search rejected almost every increase in model size. On a small corpus with a narrow domain, the 128/1/1/512 decoder is already large enough, and the margin behind each decision is about as large as the variation between seeds. For this reason I see the final configuration as one of several roughly equivalent ones. I selected models only on development slot F1, so intent accuracy does not always improve along the log: it falls from 0.938 to 0.916 at the width step (Table~\ref{tab:parta}).
+The part 2.A search rejected almost every increase in model size: on this small, narrow corpus the 128/1/1/512 decoder is already large enough, and each decision margin is about as large as the seed variation, so I see the final configuration as one of several roughly equivalent ones. I selected models only on development slot F1, so intent accuracy does not always improve along the log: it falls from 0.938 to 0.916 at the width step (Table~\ref{tab:parta}).
 
 Pretraining brings the largest gain (Figure~\ref{fig:conv}). BERT improves on the from-scratch decoder by a little over 7 slot-F1 points and GPT-2 by a little over 4. Within 2.B, BERT beats GPT-2 by about 3.3 points, and its standard deviation across seeds is about half of GPT-2's. To label a word it helps to see the words that follow it, which the bidirectional encoder can do and the causal decoder cannot. On intent accuracy, where both models see the whole sentence, the gap shrinks to about 1 point.
 
-{\footnotesize\noindent\textit{AI usage declaration}: a large language model was used to suggest the hyperparameter grids and to point to the {BERT} fine-tuning reference \cite{devlin2019bert}.\par}
+{\footnotesize\noindent\textit{AI usage declaration}: a large language model suggested the hyperparameter grids, the loss weighting and the {BERT} reference \cite{devlin2019bert}.\par}
 
 % Keep the one-page body on page 1; send all tables, figures and references to page 2.
 \clearpage
@@ -151,7 +151,7 @@ Pretraining brings the largest gain (Figure~\ref{fig:conv}). BERT improves on th
 
 \begin{table}[t]
   \centering
-  \caption{Final test results, mean $\pm$ std over seeds 0 to 4, each seed trained from scratch with the selected configuration.}
+  \caption{Final test results, mean $\pm$ std over seeds 0 to 4, each seed trained from scratch with the selected configuration. The learned weights row \cite{kendall2018multitask} differs from the 2.A row only in the loss and was rejected: its gain is within the seed noise.}
   \label{tab:final}
   \footnotesize
   \begin{tabular}{@{}lll@{}}
@@ -159,6 +159,7 @@ Pretraining brings the largest gain (Figure~\ref{fig:conv}). BERT improves on th
     Model & Slot F1 & Intent Acc \\
     \midrule
     2.A GPT-2 from scratch & $0.8797 \pm 0.0072$ & $0.9250 \pm 0.0039$ \\
+    \quad + learned weights & $0.8902 \pm 0.0088$ & $0.9306 \pm 0.0054$ \\
     2.B BERT-base          & $\mathbf{0.9540 \pm 0.0018}$ & $\mathbf{0.9733 \pm 0.0024}$ \\
     2.B GPT-2              & $0.9213 \pm 0.0033$ & $0.9633 \pm 0.0023$ \\
     \bottomrule

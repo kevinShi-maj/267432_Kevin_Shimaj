@@ -28,9 +28,10 @@ if __name__ == "__main__":
     num_layers = 1
     ff_dim = 512
     dropout = 0.0
-    # Step 3: joint loss. False = plain sum L_intent + L_slot (baseline A18);
-    # True = learned task weights of Kendall et al. (CVPR 2018)
-    use_uncertainty_weighting = True
+    # Step 3: joint loss. False = plain sum L_intent + L_slot (final config);
+    # True = learned task weights of Kendall et al. (CVPR 2018), tried and
+    # reverted: +0.0105 test Slot F1 over 5 paired seeds, inside seed noise
+    use_uncertainty_weighting = False
 
     # final 5-run protocol on the best config
     seeds = [0, 1, 2, 3, 4]
