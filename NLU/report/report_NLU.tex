@@ -67,7 +67,7 @@
 \maketitle
 
 \section{Introduction}
-This report covers joint intent classification and slot filling on the ATIS corpus \cite{hemphill1990atis}. A single model with two output heads predicts one intent per sentence and one IOB tag per word \cite{ramshaw1995iob}. In part 2.A I reused the GPT-2 style decoder I built for the language modeling task. I swapped the BPE tokenizer for a word-level vocabulary, appended a classification token at the end of each utterance, and grew the model one hyperparameter at a time. The final configuration reaches a test slot F1 of $0.885 \pm 0.005$ and an intent accuracy of $0.929 \pm 0.004$ over five seeds. In part 2.B I fine-tuned the pretrained BERT \cite{devlin2019bert} and GPT-2 \cite{radford2019gpt2}, matching word-level slot labels to subword tokens. They reach a slot F1 of $0.957 \pm 0.001$ and $0.921 \pm 0.005$.
+This report covers joint intent classification and slot filling on the ATIS corpus \cite{hemphill1990atis}. A single model with two output heads predicts one intent per sentence and one IOB tag per word \cite{ramshaw1995iob}. In part 2.A I reused the GPT-2 style decoder I built for the language modeling task. I swapped the BPE tokenizer for a word-level vocabulary, appended a classification token at the end of each utterance, and grew the model one hyperparameter at a time. The final configuration reaches a test slot F1 of $0.880 \pm 0.007$ and an intent accuracy of $0.925 \pm 0.004$ over five seeds. In part 2.B I fine-tuned the pretrained BERT \cite{devlin2019bert} and GPT-2 \cite{radford2019gpt2}, matching word-level slot labels to subword tokens. They reach a slot F1 of $0.954 \pm 0.002$ and $0.921 \pm 0.003$.
 
 \section{Implementation details}
 \textbf{Part 2.A.} For every run I followed the setup suggested in the lab. I held out 10\% of the training data for development, stratified on the intent labels, and selected every model on its slot F1. Since the model is a causal decoder, each word sees only the words before it, so I appended the classification token at the end of the sentence, the only position that sees every word. Its slot label is the padding index, so it never enters the slot loss.
@@ -89,7 +89,7 @@ Slots are evaluated with the conll script, which counts a slot as correct only w
 
 The part 2.A search rejected almost every increase in model size. On a small corpus with a narrow domain, the 128/1/1/512 decoder is already large enough, and the margin behind each decision is about as large as the variation between seeds. For this reason I see the final configuration as one of several roughly equivalent ones. I selected models only on development slot F1, so intent accuracy does not always improve along the log: it falls from 0.938 to 0.916 at the width step (Table~\ref{tab:parta}).
 
-Pretraining brings the largest gain (Figure~\ref{fig:conv}). BERT improves on the from-scratch decoder by a little over 7 slot-F1 points and GPT-2 by a little under 4. Within 2.B, BERT beats GPT-2 by about 3.6 points, and its standard deviation across seeds is about a third of GPT-2's. To label a word it helps to see the words that follow it, which the bidirectional encoder can do and the causal decoder cannot. On intent accuracy, where both models see the whole sentence, the gap shrinks to about 1 point.
+Pretraining brings the largest gain (Figure~\ref{fig:conv}). BERT improves on the from-scratch decoder by a little over 7 slot-F1 points and GPT-2 by a little over 4. Within 2.B, BERT beats GPT-2 by about 3.3 points, and its standard deviation across seeds is about half of GPT-2's. To label a word it helps to see the words that follow it, which the bidirectional encoder can do and the causal decoder cannot. On intent accuracy, where both models see the whole sentence, the gap shrinks to about 1 point.
 
 {\footnotesize\noindent\textit{AI usage declaration}: a large language model was used to suggest the hyperparameter grids and to point to the {BERT} fine-tuning reference \cite{devlin2019bert}.\par}
 
@@ -158,9 +158,9 @@ Pretraining brings the largest gain (Figure~\ref{fig:conv}). BERT improves on th
     \toprule
     Model & Slot F1 & Intent Acc \\
     \midrule
-    2.A GPT-2 from scratch & $0.8852 \pm 0.0053$ & $0.9290 \pm 0.0037$ \\
-    2.B BERT-base          & $\mathbf{0.9568 \pm 0.0014}$ & $\mathbf{0.9751 \pm 0.0028}$ \\
-    2.B GPT-2              & $0.9212 \pm 0.0051$ & $0.9637 \pm 0.0051$ \\
+    2.A GPT-2 from scratch & $0.8797 \pm 0.0072$ & $0.9250 \pm 0.0039$ \\
+    2.B BERT-base          & $\mathbf{0.9540 \pm 0.0018}$ & $\mathbf{0.9733 \pm 0.0024}$ \\
+    2.B GPT-2              & $0.9213 \pm 0.0033$ & $0.9633 \pm 0.0023$ \\
     \bottomrule
   \end{tabular}
 \end{table}

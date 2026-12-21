@@ -7,8 +7,12 @@ from sklearn.metrics import classification_report
 from conll import evaluate
 
 
-def train_loop(data, optimizer, criterion_slots, criterion_intents, model):
-    """Train for one epoch with loss = CE_intent + CE_slot; return per-batch losses."""
+def train_loop(data, optimizer, criterion_slots, criterion_intents, model, loss_weighting=None):
+    """Train for one epoch and return per-batch losses.
+
+    loss = CE_intent + CE_slot (plain sum) when loss_weighting is None,
+    otherwise the learned weighted sum computed by loss_weighting.
+    """
     model.train()
     loss_array = []
 
@@ -19,7 +23,10 @@ def train_loop(data, optimizer, criterion_slots, criterion_intents, model):
 
         loss_intent = criterion_intents(intent, batch['intents'])
         loss_slot = criterion_slots(slots, batch['y_slots'])
-        loss = loss_intent + loss_slot  # joint training: plain sum of the two losses
+        if loss_weighting is None:
+            loss = loss_intent + loss_slot  # joint training: plain sum of the two losses
+        else:
+            loss = loss_weighting([loss_intent, loss_slot])
         loss_array.append(loss.item())
         loss.backward()
         optimizer.step()

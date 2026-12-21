@@ -147,3 +147,27 @@ class GPT2(nn.Module):
         intent = self.intent_out(self.dropout(cls_tokens))
 
         return slots, intent  # (B, L, slots_size), (B, n_intents)
+
+
+class UncertaintyWeighting(nn.Module):
+    """Learned task weights for the joint loss (Kendall et al., CVPR 2018).
+
+    For each task k a log-variance s_k = log(sigma_k^2) is learned and
+        loss = sum_k exp(-s_k) * L_k + 0.5 * s_k
+    (classification form: L_k / sigma_k^2 + log sigma_k). The 0.5 * s_k term
+    stops the trivial solution s_k -> inf. With s_k = 0 at init the loss is
+    exactly L_intent + L_slot, so training starts from the plain-sum baseline.
+    """
+
+    def __init__(self, n_tasks=2):
+        super().__init__()
+        self.log_vars = nn.Parameter(torch.zeros(n_tasks))
+
+    def forward(self, losses):
+        """Combine a list of n_tasks scalar losses into one weighted scalar."""
+        losses = torch.stack(losses)
+        return (torch.exp(-self.log_vars) * losses + 0.5 * self.log_vars).sum()
+
+    def task_weights(self):
+        """Current weights exp(-s_k), in the order the losses are passed."""
+        return torch.exp(-self.log_vars).tolist()

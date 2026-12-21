@@ -5,7 +5,7 @@ Final config: d_model 128, 1 head, 1 layer, ff 512, no dropout, AdamW lr 2e-3.
 """
 
 from functions import train_loop, eval_loop, init_weights
-from model import GPT2
+from model import GPT2, UncertaintyWeighting
 from utils import PAD_TOKEN, load_data, create_dev_set, Lang, get_dataloaders
 
 import os
@@ -28,6 +28,9 @@ if __name__ == "__main__":
     num_layers = 1
     ff_dim = 512
     dropout = 0.0
+    # Step 3: joint loss. False = plain sum L_intent + L_slot (baseline A18);
+    # True = learned task weights of Kendall et al. (CVPR 2018)
+    use_uncertainty_weighting = True
 
     # final 5-run protocol on the best config
     seeds = [0, 1, 2, 3, 4]
@@ -58,6 +61,7 @@ if __name__ == "__main__":
     n_intents = len(lang.intent2id)
 
     slot_f1s, intent_accs = [], []
+    best_task_weights = []  # (w_intent, w_slot) at the best dev epoch of each seed
     best_dev_f1_overall = 0
     for seed in seeds:
         torch.manual_seed(seed)
@@ -77,7 +81,18 @@ if __name__ == "__main__":
         ).to(DEVICE)
         model.apply(init_weights)
 
-        optimizer = optim.AdamW(model.parameters(), lr=lr)
+        if use_uncertainty_weighting:
+            # created after the model: zero init, so it does not consume RNG and
+            # every seed starts from the same weights as the baseline
+            loss_weighting = UncertaintyWeighting(n_tasks=2).to(DEVICE)
+            # no weight decay on s_k: decay would pull the weights back to the plain sum
+            optimizer = optim.AdamW([
+                {"params": model.parameters()},
+                {"params": loss_weighting.parameters(), "weight_decay": 0.0},
+            ], lr=lr)
+        else:
+            loss_weighting = None
+            optimizer = optim.AdamW(model.parameters(), lr=lr)
         criterion_slots = nn.CrossEntropyLoss(ignore_index=PAD_TOKEN)  # skips pad AND cls positions
         criterion_intents = nn.CrossEntropyLoss()
 
@@ -86,11 +101,16 @@ if __name__ == "__main__":
         best_model = None
         epochs_run = 0
         f1_history = []
+        weight_history = []  # exp(-s_k) after each epoch, [w_intent, w_slot]
+        best_weights = None
         pbar = tqdm(range(n_epochs))
 
         for epoch in pbar:
             epochs_run = epoch + 1
-            train_loop(train_loader, optimizer, criterion_slots, criterion_intents, model)
+            train_loop(train_loader, optimizer, criterion_slots, criterion_intents, model,
+                       loss_weighting=loss_weighting)
+            if loss_weighting is not None:
+                weight_history.append([round(w, 4) for w in loss_weighting.task_weights()])
             results_dev, intent_dev, _ = eval_loop(
                 dev_loader, criterion_slots, criterion_intents, model, lang
             )
@@ -105,6 +125,8 @@ if __name__ == "__main__":
             if f1_dev > best_f1:
                 best_f1 = f1_dev
                 best_model = copy.deepcopy(model).to("cpu")
+                if loss_weighting is not None:
+                    best_weights = weight_history[-1]
                 patience = patience_max
             elif f1_dev > 0:
                 # F1 = 0 = collapsed all-O phase, the model cannot be judged yet:
@@ -114,6 +136,11 @@ if __name__ == "__main__":
                 break
 
         print("Seed %d — dev Slot F1 per epoch: %s" % (seed, f1_history))
+        if loss_weighting is not None:
+            print("Seed %d — task weights [intent, slot] per epoch: %s" % (seed, weight_history))
+            print("Seed %d — task weights at best dev epoch: intent %.4f | slot %.4f"
+                  % (seed, best_weights[0], best_weights[1]))
+            best_task_weights.append(best_weights)
 
         best_model.to(DEVICE)
         results_test, intent_test, _ = eval_loop(
@@ -144,3 +171,9 @@ if __name__ == "__main__":
     intent_accs = np.asarray(intent_accs)
     print("Test Slot F1:     %.4f +- %.4f" % (slot_f1s.mean(), slot_f1s.std()))
     print("Test Intent Acc:  %.4f +- %.4f" % (intent_accs.mean(), intent_accs.std()))
+    if use_uncertainty_weighting:
+        best_task_weights = np.asarray(best_task_weights)
+        print("Task weight intent exp(-s_int):  %.4f +- %.4f"
+              % (best_task_weights[:, 0].mean(), best_task_weights[:, 0].std()))
+        print("Task weight slot   exp(-s_slot): %.4f +- %.4f"
+              % (best_task_weights[:, 1].mean(), best_task_weights[:, 1].std()))
