@@ -98,7 +98,7 @@ Pretraining brings the largest gain (Figure~\ref{fig:conv}). BERT improves on th
 
 \begin{table}[t]
   \centering
-  \caption{Part 2.A, full incremental log. Config is $d_{\mathrm{model}}$/heads/layers/ff. ES marks the early stopping protocol: v0 = lab patience 3, v1 = v0 plus zero-F1 guard, v2 = patience 10 plus guard (final), diag = early stopping disabled. Decision: K = kept, R = rejected. Three ladder points were left out. With 8 heads each head would get only 16 dimensions, and 4 heads had already lost to 1. Going to 4 layers made little sense once 2 layers lost even at the lower rate, and dropout 0.2 would only double a dose that already hurt at 0.1.}
+  \caption{All part 2.A runs in order (seed 42). Config is $d_{\mathrm{model}}$/heads/layers/ff, and D says whether I kept (K) or rejected (R) the step. ES is the early stopping version: v0 is the lab patience of 3, v1 also ignores epochs with zero F1, v2 raises the patience to 10 and is the final one, and diag has no early stopping. I skipped 8 heads because 4 were already worse than 1, 4 layers because 2 were worse even at the lower rate, and dropout 0.2 because 0.1 already hurt.}
   \label{tab:parta}
   \scriptsize
   \setlength{\tabcolsep}{3.5pt}
@@ -129,7 +129,7 @@ Pretraining brings the largest gain (Figure~\ref{fig:conv}). BERT improves on th
 
 \begin{table}[t]
   \centering
-  \caption{Part 2.B, learning rate grids (seed 42). Rows marked rep.\ are unintended fixed-seed replicas; their spread measures the run-to-run variance. Decision: K = kept, R = rejected. BERT at $1\mathrm{e}{-5}$ was not run: the three rates tried already tie within that variance, and a smaller step would mostly just converge slower under patience 3, which cannot break a tie that sits inside the noise.}
+  \caption{Learning rate runs for part 2.B (seed 42), kept (K) or rejected (R). Rows marked rep.\ repeat the row above with the same seed. I ran them by mistake, but they show how much a result changes from run to run. I did not try BERT at $1\mathrm{e}{-5}$: the other three rates already tie, and a lower one would mostly be slower.}
   \label{tab:partb}
   \footnotesize
   \begin{tabular}{@{}rlllllll@{}}
@@ -151,7 +151,7 @@ Pretraining brings the largest gain (Figure~\ref{fig:conv}). BERT improves on th
 
 \begin{table}[t]
   \centering
-  \caption{Final test results, mean $\pm$ std over seeds 0 to 4, each seed trained from scratch with the selected configuration. The learned weights row \cite{kendall2018multitask} differs from the 2.A row only in the loss and was rejected: its gain is within the seed noise.}
+  \caption{Final test results, mean $\pm$ std over seeds 0 to 4. The two indented rows change one thing in the 2.A model: the loss, with the learned weights of \cite{kendall2018multitask}, or the attention mask. I kept neither, because the gain of the first is within seed noise and the second lowers slot F1.}
   \label{tab:final}
   \footnotesize
   \begin{tabular}{@{}lll@{}}
@@ -197,10 +197,10 @@ Pretraining brings the largest gain (Figure~\ref{fig:conv}). BERT improves on th
         (192,0.9149)(194,0.9167)(196,0.9144)(198,0.9155)
       };
       \addplot[color=cbverm, mark=*, mark size=2, only marks] coordinates {(4,0.0)};
-      \legend{dev F1 (no early stopping), stop of the patience-3 runs}
+      \legend{dev F1 (no early stopping), stop of the patience-3 run}
     \end{axis}
   \end{tikzpicture}
-  \caption{Part 2.A diagnostic run (tiny model, lr $1\mathrm{e}{-3}$, early stopping disabled). The first epochs show a lucky peak followed by an all-O collapse where the entity-level F1 is exactly zero; the lab patience of 3 epochs stopped every run inside this phase (marker). One ATIS epoch is only 35 updates, so the patience was rescaled to 10 based on the longest stall of this curve.}
+  \caption{Dev slot F1 of the tiny 2.A model (lr $1\mathrm{e}{-3}$) without early stopping. After a lucky value at epoch 1, the model tags every word as O and F1 drops to zero for a few epochs. With the lab patience of 3, the same configuration stopped there, at epoch 4 (marker). The longest stretch without improvement is 10 epochs, so I set the patience to 10.}
   \label{fig:diag}
 \end{figure}
 
@@ -238,7 +238,7 @@ Pretraining brings the largest gain (Figure~\ref{fig:conv}). BERT improves on th
       \legend{2.B BERT ($5\mathrm{e}{-5}$), 2.B GPT-2 ($1\mathrm{e}{-4}$), 2.A final (from scratch)}
     \end{axis}
   \end{tikzpicture}
-  \caption{Convergence of the selected configurations (development slot F1, seed 42). The pretrained models start high and converge within 15 epochs; the from-scratch decoder needs about 50 epochs and plateaus roughly 2 F1 points below GPT-2 and 4 below BERT, which quantifies the value of pretraining on this small corpus.}
+  \caption{Dev slot F1 per epoch for the selected configurations (seed 42). GPT-2 peaks at epoch 12 and BERT at epoch 13. The model trained from scratch needs 48 epochs and stays about 2 points below GPT-2 and 4 below BERT.}
   \label{fig:conv}
 \end{figure}
 
