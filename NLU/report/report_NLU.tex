@@ -87,9 +87,9 @@ For BERT I used the learning rate grid recommended by \cite{devlin2019bert}. The
 \section{Results}
 Slots are evaluated with the conll script, which counts a slot as correct only when the whole entity is right, and intents with accuracy. Every choice is made on the development set, and the final scores are test means over seeds 0 to 4 (Table~\ref{tab:final}). Table~\ref{tab:parta} lists every part 2.A run and Table~\ref{tab:partb} the part 2.B grid.
 
-The part 2.A search rejected almost every increase in model size: on this small, narrow corpus the 128/1/1/512 decoder is already large enough, and each decision margin is about as large as the seed variation, so I see the final configuration as one of several roughly equivalent ones. I selected models only on development slot F1, so intent accuracy does not always improve along the log: it falls from 0.938 to 0.916 at the width step (Table~\ref{tab:parta}).
+The part 2.A search rejected almost every increase in model size: on this small, narrow corpus the 128/1/1/512 decoder is already large enough, and each decision margin is about as large as the seed variation, so I see the final configuration as one of several roughly equivalent ones.
 
-Pretraining brings the largest gain (Figure~\ref{fig:conv}). BERT improves on the from-scratch decoder by a little over 7 slot-F1 points and GPT-2 by a little over 4. Within 2.B, BERT beats GPT-2 by about 3.3 points, and its standard deviation across seeds is about half of GPT-2's. To label a word it helps to see the words that follow it, which the bidirectional encoder can do and the causal decoder cannot. On intent accuracy, where both models see the whole sentence, the gap shrinks to about 1 point.
+Pretraining brings the largest gain (Figure~\ref{fig:conv}). BERT improves on the from-scratch decoder by a little over 7 slot-F1 points and GPT-2 by a little over 4. Within 2.B, BERT beats GPT-2 by about 3.3 points, and its standard deviation across seeds is about half of GPT-2's. BERT can also use the words that follow, which may explain part of this gap. In part 2.A, however, removing the causal mask lowered the test slot F1 from 0.880 to 0.863 (worse on all five seeds), so right context alone does not help such a small model. On intent accuracy, where both models see the whole sentence, the gap shrinks to about 1 point.
 
 {\footnotesize\noindent\textit{AI usage declaration}: a large language model suggested the hyperparameter grids, the loss weighting and the {BERT} reference \cite{devlin2019bert}.\par}
 
@@ -160,6 +160,7 @@ Pretraining brings the largest gain (Figure~\ref{fig:conv}). BERT improves on th
     \midrule
     2.A GPT-2 from scratch & $0.8797 \pm 0.0072$ & $0.9250 \pm 0.0039$ \\
     \quad + learned weights & $0.8902 \pm 0.0088$ & $0.9306 \pm 0.0054$ \\
+    \quad no causal mask    & $0.8633 \pm 0.0105$ & $0.9200 \pm 0.0103$ \\
     2.B BERT-base          & $\mathbf{0.9540 \pm 0.0018}$ & $\mathbf{0.9733 \pm 0.0024}$ \\
     2.B GPT-2              & $0.9213 \pm 0.0033$ & $0.9633 \pm 0.0023$ \\
     \bottomrule
@@ -237,7 +238,7 @@ Pretraining brings the largest gain (Figure~\ref{fig:conv}). BERT improves on th
       \legend{2.B BERT ($5\mathrm{e}{-5}$), 2.B GPT-2 ($1\mathrm{e}{-4}$), 2.A final (from scratch)}
     \end{axis}
   \end{tikzpicture}
-  \caption{Convergence of the selected configurations (development slot F1, seed 42). The pretrained models start high and converge within 15 epochs; the from-scratch decoder needs about 50 epochs and plateaus roughly 4 F1 points below GPT-2 and 7 below BERT, which quantifies the value of pretraining on this small corpus.}
+  \caption{Convergence of the selected configurations (development slot F1, seed 42). The pretrained models start high and converge within 15 epochs; the from-scratch decoder needs about 50 epochs and plateaus roughly 2 F1 points below GPT-2 and 4 below BERT, which quantifies the value of pretraining on this small corpus.}
   \label{fig:conv}
 \end{figure}
 
