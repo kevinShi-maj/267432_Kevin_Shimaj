@@ -12,7 +12,7 @@ From lab 5 I kept `create_dev_set`, `Lang`, `IntentsAndSlots`, the 2.A collate f
 
 I added dropout in the four places the lab lists, and one more after the GELU. The lab learning rate of 0.1 does not work with AdamW: the model stalls at 95 validation PPL. I swept the rate on the tiny model, then again on the final one, where 2e-3 was best.
 
-Weight tying made things worse. The lab init puts the shared matrix close to zero, so I re-initialised the embeddings from N(0, 0.02), but training was still much slower and I left tying out of the final code.
+Weight tying made training much slower. The lab init puts the shared matrix close to zero, so I re-initialised the embeddings from N(0, 0.02), but it was still much slower at equal epochs. I stopped those runs by hand, before convergence, and left tying out of the final code.
 
 ## Part 1.B: LoRA
 
