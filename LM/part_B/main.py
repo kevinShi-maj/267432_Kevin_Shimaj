@@ -1,7 +1,7 @@
 """Part 1.B: fine-tune pre-trained GPT2 on Penn TreeBank with hand-written LoRA.
 
 LoRA on Q, K, V of every attention block, everything else frozen.
-Final config: rank 16, alpha 8 (scaling 0.5), AdamW lr 2e-3, single seed 42.
+Final config: rank 32, alpha 8 (scaling 0.25), AdamW lr 2e-3, single seed 42.
 """
 
 from functions import param_stats, freeze_non_lora, train_loop, eval_loop
@@ -28,7 +28,7 @@ if __name__ == "__main__":
 
     DEVICE = "cuda:0" if torch.cuda.is_available() else "cpu"
 
-    RANK = 16
+    RANK = 32
     ALPHA = 8
     lr = 2e-3
     train_batch, eval_batch = 16, 16

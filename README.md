@@ -22,7 +22,7 @@ I also found a bug in the setup. `from_pretrained` re-initialises every weight t
 
 The collate function passes the attention mask and counts exactly the tokens the HF loss averages over, so PPL is weighted by tokens the same way as in 1.A.
 
-Rank 16 with α = 16 was unstable. Hu et al. (2022) keep α fixed and change only the rank, so I did the same with α = 8. The final model uses rank 16 and α = 8.
+Rank 16 with α = 16 was unstable. Hu et al. (2022) keep α fixed and change only the rank, so I did the same with α = 8: rank 8, 16 and 32 reached 22.75, 21.67 and 20.79 validation PPL. The final model uses rank 32 and α = 8 (18.96 test PPL).
 
 ## Part 2.A: intent and slots from scratch
 
