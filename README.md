@@ -14,10 +14,6 @@ I added dropout in the four places the lab lists, and one more after the GELU. T
 
 Weight tying made things worse. The lab init puts the shared matrix close to zero, so I re-initialised the embeddings from N(0, 0.02), but training was still much slower and I left tying out of the final code.
 
-![1.A search](figures/lm_1a_ladder.png)
-
-Validation and test PPL for each step I kept.
-
 ## Part 1.B: LoRA
 
 I wrote `LoRALinear`, the adapters inside `CustomGPT2Attention`, the loop in `GPT2_LoRA` that swaps each attention block, and `freeze_non_lora`.
@@ -28,10 +24,6 @@ The collate function passes the attention mask and counts exactly the tokens the
 
 Rank 16 with α = 16 was unstable. Hu et al. (2022) keep α fixed and change only the rank, so I did the same with α = 8. The final model uses rank 16 and α = 8.
 
-![1.B LoRA curves](figures/lm_1b_lora_curves.png)
-
-The α = 16 run jumps around and early stopping ends it at epoch 5. Both runs with α = 8 beat the best 1.A model (dashed line) after one epoch.
-
 ## Part 2.A: intent and slots from scratch
 
 The cls token goes at the end of the utterance. Under the causal mask, that is the only position that has seen the whole sentence.
@@ -40,9 +32,7 @@ Early stopping needed a fix. With the lab patience of 3, every run stopped in th
 
 Dropout before the two heads lowered dev slot F1 from 0.949 to 0.938, so the final model has none.
 
-![2.A early stopping](figures/nlu_2a_early_stopping.png)
-
-The tiny model trained with early stopping turned off. The orange dot is where the patience-3 runs stopped, still inside the all-O phase.
+Lab 5 asks if the model should be autoregressive. To check, I removed the causal mask, so that every word sees the whole sentence and only the padding is hidden. It got worse: on the same 5 seeds, dev slot F1 went from 0.939 to 0.922 and test slot F1 from 0.880 to 0.863. I kept the mask. The hyperparameters are the ones I had picked for the causal model, and I did not tune them again. To run this version, set `causal` to False in `NLU/part_A/main.py`.
 
 ## Joint loss (2.A)
 
@@ -61,7 +51,3 @@ A word has one slot label but can become several subtokens. In `collate_fn` I us
 BERT reads the intent from [CLS] at position 0. GPT-2 reads it from the last real token, which I find with the attention mask; it also pads with eos and needs `add_prefix_space=True` to accept words that are already split.
 
 Label ids depend on the order of a Python `set()`, which changes from one process to the next. That's why 2.A and 2.B save the vocabularies together with the weights in `bin/`.
-
-![2.B convergence](figures/nlu_2b_convergence.png)
-
-Dev slot F1 per epoch for the selected configurations (seed 42). BERT and GPT-2 pass the best 2.A value within 5 epochs, while the model trained from scratch needs about 50.
