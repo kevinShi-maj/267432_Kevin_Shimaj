@@ -10,7 +10,7 @@ import torch.nn.functional as F
 
 
 class MultiHeadAttention(nn.Module):
-    """Causal multi-head self-attention. Same as Part 1.A, without dropout."""
+    """Masked multi-head self-attention. Same as Part 1.A, without dropout."""
 
     def __init__(self, d_model, n_heads):
         super().__init__()
@@ -24,7 +24,7 @@ class MultiHeadAttention(nn.Module):
         self.out_proj = nn.Linear(d_model, d_model)
 
     def forward(self, x, mask):
-        """Map (B, L, d_model) to (B, L, d_model) under the (1, 1, L, L) causal mask."""
+        """Map (B, L, d_model) to (B, L, d_model); mask broadcasts to (B, 1, L, L)."""
         B, L, d_model = x.size()
 
         q = self.w_q(x)
@@ -73,7 +73,7 @@ class TransformerBlock(nn.Module):
         self.ff = FeedForward(d_model, ff_dim)
 
     def forward(self, x, mask):
-        """Run one block on (B, L, d_model) with the given causal mask."""
+        """Run one block on (B, L, d_model) with the given attention mask."""
         x = x + self.attn(self.ln1(x), mask)
         x = x + self.ff(self.ln2(x))
         return x
@@ -84,6 +84,9 @@ class GPT2(nn.Module):
     slot_out labels every position, intent_out reads only the cls token appended
     at the end of the utterance (under the causal mask it is the only position
     that has attended to the whole sentence).
+
+    Own addition: causal=False lets every word attend to the whole sentence, to
+    measure how much the missing right context costs on slot filling.
     """
 
     def __init__(
@@ -97,9 +100,11 @@ class GPT2(nn.Module):
         num_layers=12,
         ff_dim=3072,
         dropout=0.0,  # Step 2 knob, applied before both heads; 0.0 = disabled
+        causal=True,
     ):
         super().__init__()
         self.pos_emb_size = pos_emb_size
+        self.causal = causal
 
         self.token_embed = nn.Embedding(vocab_size, d_model)
         self.pos_embed = nn.Embedding(pos_emb_size, d_model)
@@ -133,7 +138,12 @@ class GPT2(nn.Module):
         pos = torch.arange(L, device=idx.device)
         x = self.token_embed(idx) + self.pos_embed(pos)
 
-        mask = self.mask[:, :, :L, :L]
+        if self.causal:
+            mask = self.mask[:, :, :L, :L]
+        else:
+            # (B, 1, 1, L), 1 = real token. The padding must be masked here: the
+            # causal mask already hides it, since it is always on the right
+            mask = (pos < seq_lens.unsqueeze(1)).unsqueeze(1).unsqueeze(1)
         for block in self.blocks:
             x = block(x, mask)
 

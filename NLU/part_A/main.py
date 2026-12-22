@@ -32,6 +32,9 @@ if __name__ == "__main__":
     # True = learned task weights of Kendall et al. (CVPR 2018), tried and
     # reverted: +0.0105 test Slot F1 over 5 paired seeds, inside seed noise
     use_uncertainty_weighting = False
+    # Extra experiment (lab 05: "Should our model be autoregressive?").
+    # True = GPT2 causal mask (final config); False = each word sees the whole sentence
+    causal = True
 
     # final 5-run protocol on the best config
     seeds = [0, 1, 2, 3, 4]
@@ -79,6 +82,7 @@ if __name__ == "__main__":
             num_layers=num_layers,
             ff_dim=ff_dim,
             dropout=dropout,
+            causal=causal,
         ).to(DEVICE)
         model.apply(init_weights)
 
@@ -166,7 +170,9 @@ if __name__ == "__main__":
                 "slot2id": lang.slot2id,
                 "intent2id": lang.intent2id,
             }
-            torch.save(saving_object, "bin/best_model.pt")
+            # the extra experiment must not overwrite the weights of the final model
+            weights_name = "best_model.pt" if causal else "best_model_noncausal.pt"
+            torch.save(saving_object, os.path.join("bin", weights_name))
 
     slot_f1s = np.asarray(slot_f1s)
     intent_accs = np.asarray(intent_accs)
