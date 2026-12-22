@@ -129,7 +129,7 @@ Table~\ref{tab:parta} lists every part 1.A run in order. Figure~\ref{fig:ladder}
 
 \begin{table}[t]
   \centering
-  \caption{Part 1.A, full incremental log. Config is $d_{\mathrm{model}}$/heads/layers/ff. Decision: K = kept, R = rejected (reverted). In runs 20--21 ``init .02'' is the $\mathcal{N}(0, 0.02)$ re-init of the tied token (and positional) embeddings. $^\dagger$: run aborted once clearly dominated; value is the validation PPL at the manual stop (after 8, 1, 25 and 9 epochs respectively).}
+  \caption{Part 1.A, full incremental log. Config is $d_{\mathrm{model}}$/heads/layers/ff. Decision: K = kept, R = rejected (reverted). In runs 20--21 ``init .02'' is the $\mathcal{N}(0, 0.02)$ re-init of the tied token (and positional) embeddings. $^\dagger$: run stopped by hand before convergence; value is the validation PPL at the manual stop (after 8, 1, 25 and 9 epochs respectively).}
   \label{tab:parta}
   \scriptsize
   \begin{tabular}{@{}rllllll@{}}
