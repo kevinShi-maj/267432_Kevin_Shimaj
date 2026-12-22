@@ -30,7 +30,7 @@ if __name__ == "__main__":
     dropout = 0.0
     # Step 3: joint loss. False = plain sum L_intent + L_slot (final config);
     # True = learned task weights of Kendall et al. (CVPR 2018), tried and
-    # reverted: +0.0105 test Slot F1 over 5 paired seeds, inside seed noise
+    # reverted: +0.002 mean dev Slot F1 over 5 seeds, inside seed noise
     use_uncertainty_weighting = False
     # Extra experiment (lab 05: "Should our model be autoregressive?").
     # True = GPT2 causal mask (final config); False = each word sees the whole sentence

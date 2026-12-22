@@ -1,6 +1,6 @@
 # NLU 2026 course project
 
-Kevin Shimaj, 267432. To run a part, go into its folder and run `python main.py`. The results, and why I made each choice, are in `LM/report/report_LM.pdf` and `NLU/report/report_NLU.pdf`. Everything starts from the code of labs 4 and 5, so below I only list what I changed or added.
+Kevin Shimaj, 267432. To run a part, go into its folder and run `python main.py`. The code needs `transformers==4.38.0`, the version used in the labs: part 1.B copies the attention code of that release, so newer versions can break it. The results, and why I made each choice, are in `LM/report/report_LM.pdf` and `NLU/report/report_NLU.pdf`. Everything starts from the code of labs 4 and 5, so below I only list what I changed or added.
 
 ## Code from others
 
@@ -26,7 +26,7 @@ Rank 16 with α = 16 was unstable. Hu et al. (2022) keep α fixed and change onl
 
 ## Part 2.A: intent and slots from scratch
 
-The cls token goes at the end of the utterance. Under the causal mask, that is the only position that has seen the whole sentence.
+As in the lab, the cls token goes at the end of the utterance. Under the causal mask, that is the only position that has seen the whole sentence.
 
 Early stopping needed a fix. With the lab patience of 3, every run stopped in the first epochs, while the model was still tagging every word as O and slot F1 was 0. Now epochs with F1 = 0 don't count, and the patience is 10, because an ATIS epoch is only 35 updates.
 

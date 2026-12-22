@@ -1,7 +1,7 @@
 """ATIS loading and preprocessing for Part 2.A (lab 05 pipeline).
 
-Own change vs lab: the cls token is appended at the END of each utterance,
-because the model is decoder-only.
+As in the lab, the cls token is appended at the END of each utterance, because
+the model is decoder-only.
 """
 
 import json
