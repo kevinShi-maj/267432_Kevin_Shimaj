@@ -1,8 +1,8 @@
 """GPT2-style decoder-only Transformer, trained from scratch (Part 1.A).
 
 Lab 04 architecture. Own change: dropout wired at four points (embeddings,
-attention weights, attention output, feed-forward). Weight tying was tried and
-reverted (report, runs #19-22).
+attention weights, attention output, feed-forward), and weight tying between
+the token embedding and the output layer (report, runs #19-24).
 """
 
 import torch
@@ -102,7 +102,7 @@ class TransformerBlock(nn.Module):
 class GPT2(nn.Module):
     """Token + learned positional embeddings, N blocks, final LayerNorm, LM head.
 
-    Own addition: dropout on the summed embeddings.
+    Own additions: dropout on the summed embeddings, and weight tying.
     """
 
     def __init__(
@@ -129,6 +129,9 @@ class GPT2(nn.Module):
 
         self.ln_f = nn.LayerNorm(d_model)
         self.lm_head = nn.Linear(d_model, vocab_size)
+        # weight tying (Press & Wolf, 2017): the output layer reuses the token
+        # embedding matrix, i.e. the same Parameter object (12.9M fewer weights)
+        self.lm_head.weight = self.token_embed.weight
 
         # lower-triangular causal mask, built once and sliced to L in forward
         mask = torch.tril(torch.ones(pos_emb_size, pos_emb_size)).unsqueeze(0).unsqueeze(0)

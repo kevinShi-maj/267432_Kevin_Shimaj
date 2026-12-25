@@ -104,5 +104,5 @@ if __name__ == "__main__":
     best_model.to(DEVICE)
     final_ppl, _ = eval_loop(test_loader, best_model)
     print("Test PPL:", final_ppl)
-    # 30.39 = test PPL of the best 1.A model
-    print("Target check: PPL < 250 ->", final_ppl < 250, "| PPL < 1.A (30.39) ->", final_ppl < 30.39)
+    # 29.87 = test PPL of the final 1.A model (run #23)
+    print("Target check: PPL < 250 ->", final_ppl < 250, "| PPL < 1.A (29.87) ->", final_ppl < 29.87)

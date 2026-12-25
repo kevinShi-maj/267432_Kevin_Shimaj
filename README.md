@@ -12,7 +12,7 @@ From lab 5 I kept `create_dev_set`, `Lang`, `IntentsAndSlots`, the 2.A collate f
 
 I added dropout in the four places the lab lists, and one more after the GELU. The lab learning rate of 0.1 does not work with AdamW: the model stalls at 95 validation PPL. I swept the rate on the tiny model, then again on the final one, where 2e-3 was best.
 
-Weight tying made training much slower. The lab init puts the shared matrix close to zero, so I re-initialised the embeddings from N(0, 0.02), but it was still much slower at equal epochs. I stopped those runs by hand, before convergence, and left tying out of the final code.
+Weight tying is in the final model. The lab init puts the shared matrix close to zero, so I re-initialise the token and positional embeddings from N(0, 0.02) in `main.py`. Training is much slower at equal epochs, and my first tying runs were stopped by hand before convergence. Run to early stopping, it needs 55 epochs and reaches 33.25 validation PPL (29.87 test). To compare fairly I re-ran the untied model with the same seed: 34.21 validation PPL. Tying wins by 0.96, more than the 0.42 gap between two seeds of the untied model, so I kept it. Each side is one seed.
 
 ## Part 1.B: LoRA
 

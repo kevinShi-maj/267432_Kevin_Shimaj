@@ -1,7 +1,7 @@
 """Part 1.A: train a GPT2-style LM from scratch on Penn TreeBank, report test PPL.
 
-Final config (report, run #18): d_model 256, 8 heads, 6 layers, ff 1024,
-dropout 0.2, AdamW lr 2e-3, single seed 42.
+Final config (report, run #23): d_model 256, 8 heads, 6 layers, ff 1024,
+dropout 0.2, weight tying, AdamW lr 2e-3, single seed 42.
 """
 
 from functions import train_loop, eval_loop, init_weights
@@ -54,6 +54,14 @@ if __name__ == "__main__":
         dropout=0.2,
     ).to(DEVICE)
     model.apply(init_weights)
+    # With tying, init_weights also sets the shared matrix to U(-0.01, 0.01), and
+    # near-zero embeddings stall training (run #19). Re-init it, and the positional
+    # embeddings with it, at the GPT-2 scale N(0, 0.02): a pos_embed left at the
+    # N(0, 1) default would drown the token signal in the sum (run #20).
+    nn.init.normal_(model.token_embed.weight, 0.0, 0.02)
+    nn.init.normal_(model.pos_embed.weight, 0.0, 0.02)
+    # the re-inits are in place, so the tie must survive them
+    assert model.lm_head.weight is model.token_embed.weight, "weight tying broken"
 
     optimizer = optim.AdamW(model.parameters(), lr=lr)
     criterion_train = nn.CrossEntropyLoss(ignore_index=tokenizer.pad_token_id)

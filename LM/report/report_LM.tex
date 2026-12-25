@@ -12,6 +12,7 @@
 \definecolor{cbblue}{HTML}{0072B2}
 \definecolor{cbverm}{HTML}{D55E00}
 \definecolor{cbgreen}{HTML}{009E73}
+\definecolor{cbpurple}{HTML}{CC79A7}
 
 % \bstctlcite comes from IEEEtran.cls; article lacks it, so define it as IEEEtran.bst documents.
 % It lets the control entry below print "et al." after the first author when a paper has more than 3.
@@ -73,7 +74,7 @@
 @inproceedings{wolf2020transformers,
   author    = {Thomas Wolf and Lysandre Debut and Victor Sanh and Julien Chaumond and Clement Delangue and Anthony Moi and Pierric Cistac and Tim Rault and R{\'e}mi Louf and Morgan Funtowicz and Joe Davison and Sam Shleifer and Patrick von Platen and Clara Ma and Yacine Jernite and Julien Plu and Canwen Xu and Teven Le Scao and Sylvain Gugger and Mariama Drame and Quentin Lhoest and Alexander M. Rush},
   title     = {Transformers: State-of-the-Art Natural Language Processing},
-  booktitle = {Proceedings of the 2020 Conference on Empirical Methods in Natural Language Processing: System Demonstrations},
+  booktitle = {Proceedings of EMNLP: System Demonstrations},
   pages     = {38--45},
   year      = {2020}
 }
@@ -104,7 +105,7 @@
 \bstctlcite{IEEEexample:BSTcontrol}
 
 \section{Introduction}
-This report covers the two language modeling tasks on the Penn Treebank (PTB) corpus \cite{marcus1993ptb}. In part 1.A I trained a GPT-2 style decoder \cite{radford2019gpt2} from scratch. Starting from the lab baseline, I changed one hyperparameter per run and kept a change only when the validation perplexity (PPL) improved. I report every run, including the rejected ones. The final model (256 hidden size, 8 heads, 6 layers, dropout 0.2) reaches a test PPL of 30.39, well below the 250 target. I also added weight tying, the last step required by the lab, but removed it after four runs, stopped by hand, because the model improved much less per epoch (training PPL about 52 at epoch 9, against 30 without tying). In part 1.B I adapted the pretrained GPT-2 to PTB by training only hand-written LoRA adapters \cite{hu2022lora} on the attention projections, with the extra constraint of beating part 1.A. The best adapter (rank 16) reaches a test PPL of 19.64, under both targets, training 0.71\% of GPT-2's weights.
+This report covers the two language modeling tasks on the Penn Treebank (PTB) corpus \cite{marcus1993ptb}. In part 1.A I trained a GPT-2 style decoder \cite{radford2019gpt2} from scratch. Starting from the lab baseline, I changed one hyperparameter per run and kept a change only when the validation perplexity (PPL) improved. I report every run, including the rejected ones. The final model (256 hidden size, 8 heads, 6 layers, dropout 0.2, weight tying) reaches a test PPL of 29.87, well below the 250 target. In part 1.B I adapted the pretrained GPT-2 to PTB by training only hand-written LoRA adapters \cite{hu2022lora} on the attention projections, with the extra constraint of beating part 1.A. The best adapter (rank 32) reaches a test PPL of 18.96, under both targets, training 1.4\% of GPT-2's weights.
 
 \section{Implementation details}
 \textbf{Part 1.A.} In all runs I used the GPT-2 BPE tokenizer, with the end-of-sequence token also used for padding. The model predicts the next token, so the labels are the inputs shifted by one, with a token-averaged cross entropy loss. I trained with AdamW, with batches of 8 for training and 16 for evaluation, and stopped when the validation PPL had not improved for 3 epochs. I always report the test score of the best validation checkpoint. The search followed the order suggested by the lab: learning rate, then size, then regularization.
@@ -117,12 +118,12 @@ After the size search, I re-swept the learning rate on the final architecture, a
 
 Third, I added dropout \cite{srivastava2014dropout} at the four locations suggested by the lab, plus one after the GELU of the feed-forward. It helped for the same reason the higher learning rate did: it slows down overfitting. Setting $p{=}0.1$ gained 2 validation PPL and $p{=}0.2$ another 1.3, and training lasted 22 epochs instead of 10.
 
-Weight tying \cite{press2017tying} is the last step required by the lab: the output layer reuses the token embedding matrix. This removes 12.9M parameters (42\% of this model) and usually lowers PPL, but here it slowed convergence. The lab initialization fills every linear layer with small uniform values; since the output layer and the token embeddings share one matrix, the embeddings became almost zero and training stalled. I then initialized the token and positional embeddings from $\mathcal{N}(0, 0.02)$. The first epoch was now normal, but later ones gained much less: after 25 epochs the validation PPL was 48.4, against 33.79 without tying. Lowering dropout from 0.2 to 0.1 (run 22) gave the same curve, so too much regularization was not the cause. I removed tying, but run 21 was still improving when I stopped it, so its final PPL is unknown.
+Weight tying \cite{press2017tying} is the last step required by the lab: the output layer reuses the token embedding matrix, which removes 12.9M parameters (42\% of this model). The lab initialization fills every linear layer with small uniform values; since the output layer and the token embeddings share one matrix, the embeddings became almost zero and training stalled. I then initialized the token and positional embeddings from $\mathcal{N}(0, 0.02)$. Training now worked but was much slower: at epoch 9 the training PPL was 59 with tying and 30 without (runs 23 and 24, same seed). I first stopped these runs by hand (19--22), too early. Run to early stopping (run 23), tying needed 55 epochs instead of 22 and reached 33.25 validation PPL, below 33.79. Run 18 had no fixed seed, so I re-ran it with the seed of run 23 (run 24): 34.21. Tying wins by 0.96, more than the 0.42 between two seeds of the untied model, so I kept it; each side is still a single seed.
 
-\textbf{Part 1.B.} I froze the whole pretrained model and gave each attention block a low-rank adapter on the Q, K, V projections: the output becomes $Wx + B(A(x))\,\alpha/r$, with $A$ drawn from a normal distribution and $B$ set to zero, so training starts exactly at the pretrained weights and only the adapters move. The attention forward pass is copied from the GPT-2 code of the Transformers library, v4.38.0 \cite{wolf2020transformers}; my only change is the three adapter terms, added right after the Q, K, V split. Since LoRA assumes that the update needed to adapt a large model has a low intrinsic rank, I started small, at rank 8, with $\alpha$ equal to the rank so that the adapter output is not rescaled. This first setting already cleared both targets, so I tuned the learning rate next. $1\mathrm{e}{-3}$ beat $5\mathrm{e}{-4}$ by 0.5 validation PPL, since touching only a tiny slice of the weights leaves room for a larger step; $2\mathrm{e}{-3}$ gained just 0.08 more. I kept it, though on one seed this is a tie. I then doubled the rank to 16 with $\alpha = r$, and the run got much worse (33.50 validation PPL): with $\alpha/r$ fixed, the update grows with $r$, so this acted as a larger step. Following \cite{hu2022lora}, I fixed $\alpha$ at 8 and changed only $r$: rank 16 gave the best run (21.67 validation, 19.64 test), still improving at the 20-epoch cap.
+\textbf{Part 1.B.} I froze the whole pretrained model and gave each attention block a low-rank adapter on the Q, K, V projections: the output becomes $Wx + B(A(x))\,\alpha/r$, with $A$ drawn from a normal distribution and $B$ set to zero, so training starts exactly at the pretrained weights and only the adapters move. The attention forward pass is copied from the GPT-2 code of the Transformers library, v4.38.0 \cite{wolf2020transformers}; my only change is the three adapter terms, added right after the Q, K, V split. Since LoRA assumes that the update needed to adapt a large model has a low intrinsic rank, I started small, at rank 8, with $\alpha$ equal to the rank so that the adapter output is not rescaled. This first setting already cleared both targets, so I tuned the learning rate next. $1\mathrm{e}{-3}$ beat $5\mathrm{e}{-4}$ by 0.5 validation PPL, since touching only a tiny slice of the weights leaves room for a larger step; $2\mathrm{e}{-3}$ gained just 0.08 more. I kept it, though on one seed this is a tie. I then doubled the rank to 16 with $\alpha = r$, and the run got much worse (33.50 validation PPL): with $\alpha/r$ fixed, the update grows with $r$, so this acted as a larger step. Following \cite{hu2022lora}, I fixed $\alpha$ at 8 and changed only $r$: ranks 8, 16 and 32 reached 22.75, 21.67 and 20.79 validation PPL, each step gaining less. I kept rank 32 (18.96 test), still improving at the 20-epoch cap. With $\alpha$ fixed, $\alpha/r$ shrinks as $r$ grows, so rank and scaling change together.
 
 \section{Results}
-Table~\ref{tab:parta} lists every part 1.A run in order. Figure~\ref{fig:ladder} shows the accepted steps: width and depth gave most of the early gain, and dropout a further $-3.3$. For the weight-tying runs (19--22) the dev value is the last one before I stopped them. Figure~\ref{fig:lr} compares the learning rate sweeps. The test PPL is below the validation PPL in every run, a property of the PTB split. Table~\ref{tab:partb} reports part 1.B: every trained run clears both targets. With no update, pretrained GPT-2 scores 221.98 test PPL (row 0): PTB is lowercased, has no punctuation and maps rare words to \texttt{<unk>} and numbers to N, a format far from GPT-2's training text. The adapters bring it to 19.64, below 1.A (30.39) because they start from a model pretrained on far more text.
+Table~\ref{tab:parta} lists every part 1.A run in order. Figure~\ref{fig:ladder} shows the accepted steps: width and depth gave most of the early gain, dropout a further $-3.3$ and tying $-0.54$. For the weight-tying runs (19--22) the dev value is the last one before I stopped them. Figure~\ref{fig:lr} compares the learning rate sweeps. The test PPL is below the validation PPL in every run, a property of the PTB split. Table~\ref{tab:partb} reports part 1.B: every trained run clears both targets. With no update, pretrained GPT-2 scores 221.98 test PPL (row 0): PTB is lowercased, has no punctuation and maps rare words to \texttt{<unk>} and numbers to N, a format far from GPT-2's training text. The adapters bring it to 18.96, below 1.A (29.87) because they start from a model pretrained on far more text.
 
 % Keep the one-page body on page 1; send all tables, figures and references to page 2.
 \clearpage
@@ -153,18 +154,20 @@ Table~\ref{tab:parta} lists every part 1.A run in order. Figure~\ref{fig:ladder}
     15 & lr re-tune       & 256/8/6/1024   & $5\mathrm{e}{-4}$  & 39.12 & 35.14 & R \\
     16 & lr re-tune       & 256/8/6/1024   & $2\mathrm{e}{-3}$  & 37.09 & 33.68 & K \\
     17 & dropout $p{=}0.1$ & 256/8/6/1024  & $2\mathrm{e}{-3}$  & 35.07 & 31.65 & K \\
-    18 & dropout $p{=}0.2$ & 256/8/6/1024  & $2\mathrm{e}{-3}$  & \textbf{33.79} & \textbf{30.39} & K \\
+    18 & dropout $p{=}0.2$ & 256/8/6/1024  & $2\mathrm{e}{-3}$  & 33.79 & 30.39 & K \\
     19 & tie, lab init     & 256/8/6/1024  & $2\mathrm{e}{-3}$  & 151$^\dagger$ & -- & R \\
     20 & tie, init .02 (tok) & 256/8/6/1024 & $2\mathrm{e}{-3}$ & 241$^\dagger$ & -- & R \\
     21 & tie, init .02 (tok+pos) & 256/8/6/1024 & $2\mathrm{e}{-3}$ & 48.4$^\dagger$ & -- & R \\
     22 & tie + drop $p{=}0.1$ & 256/8/6/1024 & $2\mathrm{e}{-3}$ & 57.5$^\dagger$ & -- & R \\
+    23 & tie, full run       & 256/8/6/1024 & $2\mathrm{e}{-3}$ & \textbf{33.25} & \textbf{29.87} & K \\
+    24 & no tie, seed 42     & 256/8/6/1024 & $2\mathrm{e}{-3}$ & 34.21 & 30.85 & -- \\
     \bottomrule
   \end{tabular}
 \end{table}
 
 \begin{table}[t]
   \centering
-  \caption{Part 1.B, LoRA fine-tuning of pretrained GPT-2 on PTB (1.A test PPL to beat: 30.39). Trainable: share of updated weights. Row 0: no update ($B = 0$). Run 4 keeps $\alpha = r$, run 5 keeps $\alpha = 8$ \cite{hu2022lora}. D as in Table~\ref{tab:parta}.}
+  \caption{Part 1.B, LoRA fine-tuning of pretrained GPT-2 on PTB (1.A test PPL to beat: 29.87). Trainable: share of updated weights. Row 0: no update ($B = 0$). D as in Table~\ref{tab:parta}.}
   \label{tab:partb}
   \footnotesize
   \begin{tabular}{@{}rlllllll@{}}
@@ -176,7 +179,8 @@ Table~\ref{tab:parta} lists every part 1.A run in order. Figure~\ref{fig:ladder}
     2 & 8 & 8 & $1\mathrm{e}{-3}$ & 0.35\% & 22.83 & 20.61 & R \\
     3 & 8 & 8 & $2\mathrm{e}{-3}$ & 0.35\% & 22.75 & 20.56 & K \\
     4 & 16 & 16 & $2\mathrm{e}{-3}$ & 0.71\% & 33.50 & 29.78 & R \\
-    5 & 16 & 8 & $2\mathrm{e}{-3}$ & 0.71\% & \textbf{21.67} & \textbf{19.64} & K \\
+    5 & 16 & 8 & $2\mathrm{e}{-3}$ & 0.71\% & 21.67 & 19.64 & K \\
+    6 & 32 & 8 & $2\mathrm{e}{-3}$ & 1.40\% & \textbf{20.79} & \textbf{18.96} & K \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -188,8 +192,8 @@ Table~\ref{tab:parta} lists every part 1.A run in order. Figure~\ref{fig:ladder}
       width=\columnwidth, height=5.3cm,
       ymode=log, log ticks with fixed point,
       ytick={33,37,42,48,55,70,95},
-      xtick={1,2,3,4,5,6,7,8,9,10,11,12,13},
-      xticklabels={baseline, lr $1\mathrm{e}{-3}$, $d$=128, $d$=256, $h$=4, $h$=8, $L$=2, $L$=4, $L$=6, ff=1024, lr $2\mathrm{e}{-3}$, drop 0.1, drop 0.2},
+      xtick={1,2,3,4,5,6,7,8,9,10,11,12,13,14},
+      xticklabels={baseline, lr $1\mathrm{e}{-3}$, $d$=128, $d$=256, $h$=4, $h$=8, $L$=2, $L$=4, $L$=6, ff=1024, lr $2\mathrm{e}{-3}$, drop 0.1, drop 0.2, tying},
       x tick label style={rotate=45, anchor=east, font=\scriptsize},
       ylabel={PPL (log scale)},
       ymajorgrids, grid style={gray!25},
@@ -199,9 +203,9 @@ Table~\ref{tab:parta} lists every part 1.A run in order. Figure~\ref{fig:ladder}
       legend style={draw=none, fill=none, font=\small, at={(0.97,0.95)}, anchor=north east, cells={anchor=west}},
     ]
       \addplot[color=cbblue, mark=*, mark size=1.6, line width=1pt]
-        coordinates {(1,95.45)(2,51.93)(3,45.68)(4,45.53)(5,43.55)(6,43.47)(7,42.25)(8,41.34)(9,40.82)(10,37.39)(11,37.09)(12,35.07)(13,33.79)};
+        coordinates {(1,95.45)(2,51.93)(3,45.68)(4,45.53)(5,43.55)(6,43.47)(7,42.25)(8,41.34)(9,40.82)(10,37.39)(11,37.09)(12,35.07)(13,33.79)(14,33.25)};
       \addplot[color=cbverm, mark=square*, mark size=1.5, line width=1pt]
-        coordinates {(1,82.97)(2,45.28)(3,40.70)(4,40.74)(5,39.13)(6,39.11)(7,38.05)(8,37.21)(9,36.90)(10,33.92)(11,33.68)(12,31.65)(13,30.39)};
+        coordinates {(1,82.97)(2,45.28)(3,40.70)(4,40.74)(5,39.13)(6,39.11)(7,38.05)(8,37.21)(9,36.90)(10,33.92)(11,33.68)(12,31.65)(13,30.39)(14,29.87)};
       \legend{validation, test}
     \end{axis}
   \end{tikzpicture}
@@ -253,8 +257,11 @@ Table~\ref{tab:parta} lists every part 1.A run in order. Figure~\ref{fig:ladder}
       unbounded coords=jump,
       legend style={draw=none, fill=white, fill opacity=0.85, text opacity=1, font=\scriptsize, at={(0.97,0.97)}, anchor=north east, cells={anchor=west}},
     ]
-      \addplot[gray, dashed, line width=0.9pt, domain=0.5:20.5, samples=2, forget plot] {33.79};
-      \node[font=\scriptsize, gray!80!black, anchor=south east] at (axis cs:20.4,33.85) {1.A best: 33.79};
+      \addplot[gray, dashed, line width=0.9pt, domain=0.5:20.5, samples=2, forget plot] {33.25};
+      \node[font=\scriptsize, gray!80!black, anchor=north east] at (axis cs:20.4,33.10) {1.A best: 33.25};
+      \addplot[color=cbpurple, mark=diamond*, mark size=1.8, line width=1pt] coordinates {
+        (1,27.11)(2,25.45)(3,24.34)(4,23.71)(5,23.23)(6,22.80)(7,22.63)(8,22.14)(9,21.89)(10,21.75)
+        (11,21.31)(12,21.47)(13,21.20)(14,21.09)(15,21.20)(16,20.91)(17,20.93)(18,20.89)(19,20.98)(20,20.79)};
       \addplot[color=cbblue, mark=*, mark size=1.4, line width=1pt] coordinates {
         (1,29.07)(2,27.62)(3,26.32)(4,25.38)(5,24.84)(6,24.07)(7,23.70)(8,23.15)(9,23.12)(10,22.78)
         (11,22.61)(12,22.38)(13,22.17)(14,22.17)(15,21.97)(16,21.97)(17,21.78)(18,21.91)(19,21.71)(20,21.67)};
@@ -262,10 +269,10 @@ Table~\ref{tab:parta} lists every part 1.A run in order. Figure~\ref{fig:ladder}
         (1,31.46)(2,28.93)(3,27.84)(4,26.61)(5,26.16)(6,25.38)(7,25.06)(8,24.73)(9,24.29)(10,24.03)
         (11,23.83)(12,23.65)(13,23.38)(14,23.31)(15,23.16)(16,23.17)(17,23.19)(18,23.00)(19,22.75)(20,22.90)};
       \addplot[color=cbverm, mark=triangle*, mark size=2, line width=1pt] coordinates {(1,36.55)(2,33.50)(3,46.01)(4,39.32)(5,34.19)};
-      \legend{{run 5: $r{=}16$, $\alpha{=}8$ ($\alpha/r{=}0.5$)},{run 3: $r{=}8$, $\alpha{=}8$ ($\alpha/r{=}1$)},{run 4: $r{=}16$, $\alpha{=}16$ ($\alpha/r{=}1$)}}
+      \legend{{run 6: $r{=}32$, $\alpha{=}8$ ($\alpha/r{=}0.25$)},{run 5: $r{=}16$, $\alpha{=}8$ ($\alpha/r{=}0.5$)},{run 3: $r{=}8$, $\alpha{=}8$ ($\alpha/r{=}1$)},{run 4: $r{=}16$, $\alpha{=}16$ ($\alpha/r{=}1$)}}
     \end{axis}
   \end{tikzpicture}
-  \caption{Part 1.B, validation PPL per epoch; at epoch 0 (pretrained GPT-2, $B = 0$) it is 247.26, off scale. With $\alpha = 8$, one epoch of LoRA already beats the best model trained from scratch in part 1.A (dashed line, 22 epochs). Runs 4 and 5 have the same rank and the same number of trainable weights and differ only in $\alpha$, i.e.\ in the scaling $\alpha/r$: with $\alpha = r$ training is unstable (the PPL jumps to 46.01 at epoch 3) and early stopping ends it at epoch 5, while with $\alpha$ fixed it improves with small fluctuations up to the 20-epoch cap.}
+  \caption{Part 1.B, validation PPL per epoch; at epoch 0 (pretrained GPT-2, $B = 0$) it is 247.26, off scale. With $\alpha = 8$, one epoch of LoRA already beats the best model trained from scratch in part 1.A (dashed line, 55 epochs). Runs 4 and 5 have the same rank and the same number of trainable weights and differ only in $\alpha$, i.e.\ in the scaling $\alpha/r$: with $\alpha = r$ training is unstable (the PPL jumps to 46.01 at epoch 3) and early stopping ends it at epoch 5, while with $\alpha$ fixed it improves with small fluctuations up to the 20-epoch cap.}
   \label{fig:lora}
 \end{figure}
 
