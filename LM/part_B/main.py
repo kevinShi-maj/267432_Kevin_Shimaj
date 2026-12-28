@@ -28,6 +28,12 @@ if __name__ == "__main__":
 
     DEVICE = "cuda:0" if torch.cuda.is_available() else "cpu"
 
+    # Search on dev PPL, seed 42 (report, Table 2). The learning rate came first, at
+    # rank 8 and alpha 8: 5e-4, 1e-3 and 2e-3 reached 23.36, 22.83 and 22.75. At that
+    # rank only 0.35% of the weights are trained, which leaves room for a larger step.
+    # The last gain (0.08, one seed) is practically a tie between 1e-3 and 2e-3.
+    # The rank came next, with alpha fixed at 8 (see LoRALinear for the reason): 8, 16
+    # and 32 reached 22.75, 21.67 and 20.79, so each doubling helped a bit less.
     RANK = 32
     ALPHA = 8
     lr = 2e-3
@@ -72,6 +78,10 @@ if __name__ == "__main__":
     # only the trainable LoRA parameters are passed to the optimizer
     optimizer = optim.AdamW((p for p in model.parameters() if p.requires_grad), lr=lr)
 
+    # Early stopping on dev PPL with patience 3, as in the lab. The cap is 20 epochs
+    # instead of the lab's 100 because of limited GPU resources. The final run reached
+    # it with its best score at epoch 20, so it had not fully converged and more epochs
+    # might lower the PPL further.
     n_epochs = 20
     patience = 3
     best_ppl = math.inf

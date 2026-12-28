@@ -1,8 +1,14 @@
 """GPT2-style decoder-only Transformer, trained from scratch (Part 1.A).
 
-Lab 04 architecture. Own change: dropout wired at four points (embeddings,
-attention weights, attention output, feed-forward), and weight tying between
-the token embedding and the output layer (report, runs #19-24).
+Lab 04 architecture with two own changes: dropout, and weight tying between the
+token embedding and the output layer (report, Table 1, runs #17-24).
+
+Dropout is applied at the four points listed in the lab (summed embeddings,
+attention weights, attention output, last feed-forward layer) and at one more,
+after the GELU. Without dropout this model overfits PTB quickly: in run #15 train
+PPL reached about 14 while dev PPL rose back to 46. With p = 0.1 the best dev PPL
+went from 37.09 to 35.07, and with p = 0.2 to 33.79. Training also lasted longer,
+22 epochs instead of 10.
 """
 
 import torch
@@ -64,7 +70,7 @@ class MultiHeadAttention(nn.Module):
 class FeedForward(nn.Module):
     """Position-wise MLP d_model -> hidden_dim -> d_model with GELU.
 
-    Own addition: dropout after GELU and after the output layer.
+    Own addition: dropout after the output layer, as the lab asks, and after the GELU.
     """
 
     def __init__(self, d_model, hidden_dim, dropout=0.1):
@@ -129,8 +135,10 @@ class GPT2(nn.Module):
 
         self.ln_f = nn.LayerNorm(d_model)
         self.lm_head = nn.Linear(d_model, vocab_size)
-        # weight tying (Press & Wolf, 2017): the output layer reuses the token
-        # embedding matrix, i.e. the same Parameter object (12.9M fewer weights)
+        # weight tying (Press & Wolf, 2017): both matrices hold one d_model vector per
+        # vocabulary entry, so the output layer can reuse the token embeddings. They
+        # become the same Parameter object, which removes 12.9M weights, 42% of the
+        # untied model. main.py explains the init this needs and why tying was kept.
         self.lm_head.weight = self.token_embed.weight
 
         # lower-triangular causal mask, built once and sliced to L in forward

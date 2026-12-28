@@ -22,26 +22,41 @@ from tqdm import tqdm
 if __name__ == "__main__":
     DEVICE = "cuda:0" if torch.cuda.is_available() else "cpu"
 
+    # Search on dev Slot F1, one change per run (report, Table 1). On this small corpus
+    # almost every larger model was rejected: d_model 256, 4 heads and 2 layers all
+    # scored below 128/1/1. lr 5e-3 was best on the tiny model but can be too large for
+    # bigger ones, so a step that got worse with an unstable curve had one more run at
+    # 2e-3. This changed the decision only for ff_dim 512: 0.941 at 5e-3, 0.949 at 2e-3,
+    # against 0.945 with ff_dim 20. The margins are about as large as seed variation.
     lr = 2e-3
     d_model = 128
     n_heads = 1
     num_layers = 1
     ff_dim = 512
+    # p = 0.1 before the two heads lowered dev Slot F1 from 0.949 to 0.938. Without it
+    # dev F1 grew and then stayed flat, with no sign of overfitting to correct.
     dropout = 0.0
-    # Step 3: joint loss. False = plain sum L_intent + L_slot (final config);
-    # True = learned task weights of Kendall et al. (CVPR 2018), tried and
-    # reverted: +0.002 mean dev Slot F1 over 5 seeds, inside seed noise
+    # Joint loss. False = plain sum L_intent + L_slot, as in the lab (final config).
+    # True = learned task weights of Kendall et al. (CVPR 2018), tried and reverted:
+    # +0.002 mean dev Slot F1 over 5 seeds, inside seed noise. The two weights grew
+    # together with a ratio near 1, so they scaled the whole loss without balancing
+    # the tasks.
     use_uncertainty_weighting = False
     # Extra experiment (lab 05: "Should our model be autoregressive?").
-    # True = GPT2 causal mask (final config); False = each word sees the whole sentence
+    # True = GPT2 causal mask (final config); False = each word sees the whole sentence.
+    # Removing the mask lowered mean dev Slot F1 from 0.939 to 0.922, and it was worse
+    # on all 5 seeds. The hyperparameters were not tuned again for that version.
     causal = True
 
     # final 5-run protocol on the best config
     seeds = [0, 1, 2, 3, 4]
 
     n_epochs = 200
-    # lab default is 3, but one ATIS epoch = ~35 updates: rescaled to 10 based on
-    # the longest no-improvement stall (10 epochs) seen in the diagnostic F1 curve
+    # The lab patience of 3 stopped every run after 4 to 6 epochs, while the model still
+    # tagged almost every word as O and Slot F1 was at or near 0. An ATIS epoch is only
+    # about 35 updates, against over 5,000 in 1.A. A run without early stopping went up
+    # to 10 epochs without improving and then kept climbing, so patience is 10. Epochs
+    # with F1 = 0 do not count (see the loop below).
     patience_max = 10
 
     tmp_train_raw = load_data(os.path.join("dataset", "ATIS", "train.json"))

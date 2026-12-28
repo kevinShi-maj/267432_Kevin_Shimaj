@@ -1,4 +1,4 @@
-"""Hand-written LoRA (Hu et al., 2021) on Q, K, V of pre-trained GPT2; no PEFT.
+"""Hand-written LoRA (Hu et al., 2022) on Q, K, V of pre-trained GPT2; no PEFT.
 
 LoRALinear, the attention subclass and GPT2_LoRA are own code;
 CustomGPT2Attention.forward is copied from transformers v4.38.0.
@@ -16,11 +16,19 @@ from transformers.models.gpt2.modeling_gpt2 import GPT2Attention
 class LoRALinear(nn.Module):
     """Low-rank adapter for one projection: h = W0 x + (alpha / rank) * B(A(x)).
 
-    The rank bottleneck encodes the paper's assumption that the weight update needed
-    to adapt the model has a low intrinsic rank. Scaling by alpha / rank keeps the
-    size of the update roughly constant when rank changes, so the two can be tuned
-    independently. forward returns only the update; the frozen W0 x is added by
-    CustomGPT2Attention.
+    LoRA assumes that the update needed to adapt a large model has a low intrinsic
+    rank. A maps d_model to rank and B maps it back, so each adapter trains
+    2 * rank * d_model weights instead of d_model * d_model.
+
+    alpha / rank sets the size of the update. B(A(x)) sums one term per rank
+    dimension, so if alpha / rank stays fixed the update grows with the rank. Moving
+    from rank 8, alpha 8 to rank 16, alpha 16 acted like a larger learning rate:
+    training became unstable and dev PPL rose from 22.75 to 33.50 (report, Table 2,
+    run 4). Following Hu et al., alpha is therefore kept at 8, the first rank tried,
+    and only the rank changes: 8, 16 and 32 reach 22.75, 21.67 and 20.79 dev PPL.
+    The scaling shrinks as the rank grows, so this sweep changes both together.
+
+    forward returns only the update; CustomGPT2Attention adds the frozen W0 x.
 
     Own implementation.
     """
@@ -38,7 +46,10 @@ class LoRALinear(nn.Module):
     def reset_lora_parameters(self):
         """A ~ N(0, 1), B = 0: the update is zero at step 0 (paper sec. 4.1).
 
-        Fine-tuning therefore starts exactly from pre-trained GPT2.
+        Training therefore starts exactly at pre-trained GPT2, which scores 247.26 dev
+        PPL on PTB (report, Table 2, row 0). A must be non-zero: the gradient of each
+        matrix is multiplied by the other one, so with both at zero neither would
+        ever move.
         """
         nn.init.normal_(self.lora_A.weight)
         nn.init.zeros_(self.lora_B.weight)
@@ -148,12 +159,14 @@ class GPT2_LoRA(GPT2LMHeadModel):
             block.attn = new_attn
 
     def _init_weights(self, module):
-        """Run the GPT2 init, then re-assert the LoRA init (B = 0).
+        """Run the GPT2 init, then restore the LoRA init (A ~ N(0, 1), B = 0).
 
-        from_pretrained() re-initialises whatever the checkpoint does not provide,
-        which includes every adapter. Left to the default GPT2 rule, lora_B would be
-        filled from a normal distribution and the update would no longer be zero at
-        step 0.
+        Fixes a bug found while setting up this part. The GPT2 checkpoint has no
+        adapter weights, so from_pretrained() treats them as missing and calls this
+        method on them after __init__. The default GPT2 rule fills every linear layer
+        from N(0, 0.02), which made lora_B non-zero: training would have started from
+        a randomly perturbed GPT2, with no error raised. main.py asserts that every
+        lora_B is zero before training.
         """
         super()._init_weights(module)
         if isinstance(module, LoRALinear):

@@ -115,9 +115,14 @@ class IntentsAndSlots(data.Dataset):
 def collate_fn(data, tokenizer, device):
     """Tokenize pre-split words and align word-level slot labels to subtokens.
 
-    Each word's label goes on its first subtoken; [CLS], [SEP], padding and
-    continuation subtokens get IGNORE_ID (-100). Returns ids, attention_mask,
-    aligned labels, intents, real lengths and the original words (for conll).
+    A word has one slot label but can become several subtokens. Following Chen et al.
+    (2019), the label goes on the first one, while [CLS], [SEP], padding and the other
+    subtokens get IGNORE_ID (-100), which the loss skips. This leaves one prediction
+    per word, so conll scores whole words as in 2.A. The map from subtokens to words
+    comes from the tokenizer's word_ids().
+
+    Returns ids, attention_mask, aligned labels, intents, real lengths and the
+    original words (for conll).
     """
     utterances = [d['utterance'] for d in data]
     # tokenize pre-split words: word_ids() gives the exact subtoken→word map.

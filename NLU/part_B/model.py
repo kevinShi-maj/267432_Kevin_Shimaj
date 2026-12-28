@@ -1,6 +1,10 @@
 """Pre-trained BERT and GPT2 backbones with new intent and slot heads.
 
 All parameters are fine-tuned; both heads are freshly initialised linear layers.
+
+Each model reads the intent from a position that has seen the whole sentence. For
+BERT this is [CLS] at position 0, because its attention is bidirectional. For GPT2
+it is the last real token, because of the causal mask.
 """
 
 import torch

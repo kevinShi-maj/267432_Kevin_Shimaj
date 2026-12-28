@@ -20,7 +20,12 @@ from transformers import AutoTokenizer
 from tqdm import tqdm
 
 
-# lr of each model picked on dev from the grid in the report
+# Learning rates chosen on dev Slot F1, seed 42 (report, Table 2).
+# BERT: 2e-5, 3e-5 and 5e-5, from the grid of Devlin et al. (2019). 5e-5 had the best
+# dev F1 (0.9864) and converged fastest.
+# GPT2: 5e-5, 1e-4 and 2e-4. 5e-5 scored slightly higher than 1e-4 (0.9697 against
+# 0.9679), but it hit the 30-epoch limit and the gap is within the run-to-run
+# variation of about 0.002, so 1e-4 was chosen.
 MODEL_CONFIGS = {
     "bert": {
         "model_name": "bert-base-uncased",
@@ -46,7 +51,9 @@ if __name__ == "__main__":
 
     train_batch, eval_batch = 32, 64
     n_epochs = 30
-    patience_max = 3  # lab value: pre-trained backbones converge smoothly
+    # The lab patience of 3 is enough here, unlike in 2.A: with pre-trained weights dev
+    # Slot F1 is already above 0.8 after one epoch (report, Figure 2).
+    patience_max = 3
 
     tmp_train_raw = load_data(os.path.join("dataset", "ATIS", "train.json"))
     test_raw = load_data(os.path.join("dataset", "ATIS", "test.json"))

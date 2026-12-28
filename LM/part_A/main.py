@@ -43,6 +43,15 @@ if __name__ == "__main__":
     )
 
     vocab_len = len(tokenizer)
+    # Search on dev PPL, one change per run, kept only if it helped (report, Table 1).
+    # Sizes: d_model stops at 256 because 384 was slightly worse (45.73 against 45.53).
+    # Going from 1 to 8 heads and from 1 to 6 layers kept helping, each layer less than
+    # the one before. ff_dim is 4 * d_model as in Vaswani et al. (2017): with the lab
+    # value of 20 every block squeezed 256 dimensions into 20, and widening it gained
+    # 3.43 PPL.
+    # Learning rate: 1e-3 was best on the tiny model, so it was swept again at the final
+    # size, where 5e-4, 1e-3 and 2e-3 reached 39.12, 37.39 and 37.09. This model
+    # overfits PTB quickly, and the noisier updates of a larger rate slow that down.
     lr = 2e-3
     model = GPT2(
         vocab_len,
@@ -58,6 +67,10 @@ if __name__ == "__main__":
     # near-zero embeddings stall training (run #19). Re-init it, and the positional
     # embeddings with it, at the GPT-2 scale N(0, 0.02): a pos_embed left at the
     # N(0, 1) default would drown the token signal in the sum (run #20).
+    # Tying is slow to train: 55 epochs, against 22 for the untied run #18. It is kept
+    # because with the same seed it reaches 33.25 dev PPL against 34.21 without tying
+    # (runs #23 and #24). That gain of 0.96 is larger than the 0.42 between two seeds of
+    # the untied model, but each side of the comparison is a single seed.
     nn.init.normal_(model.token_embed.weight, 0.0, 0.02)
     nn.init.normal_(model.pos_embed.weight, 0.0, 0.02)
     # the re-inits are in place, so the tie must survive them

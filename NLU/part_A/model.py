@@ -1,7 +1,8 @@
 """Part 1.A decoder with two heads for joint intent and slot prediction.
 
-Internal dropout of 1.A removed; one dropout layer before both heads
-(Step 2, final p = 0 because 0.1 hurt).
+The dropout layers inside the 1.A blocks are removed. The only one left is before
+the two heads, and the final model turns it off (p = 0) because p = 0.1 lowered dev
+Slot F1 (see main.py).
 """
 
 import torch
@@ -80,13 +81,17 @@ class TransformerBlock(nn.Module):
 
 
 class GPT2(nn.Module):
-    """Decoder-only backbone of Part 1.A, with the LM head replaced by two heads:
-    slot_out labels every position, intent_out reads only the cls token appended
-    at the end of the utterance (under the causal mask it is the only position
-    that has attended to the whole sentence).
+    """Decoder-only backbone of Part 1.A, with the LM head replaced by two heads.
+
+    slot_out labels every position. intent_out reads only the cls token, which is
+    appended at the end of the utterance as in the lab. Under the causal mask a
+    position sees only itself and what comes before it, so the last one is the only
+    one that has seen the whole sentence. At the start, where BERT puts it, cls would
+    see only itself.
 
     Own addition: causal=False lets every word attend to the whole sentence, to
-    measure how much the missing right context costs on slot filling.
+    measure how much the missing right context costs on slot filling. It did not
+    help: mean dev Slot F1 fell by 0.017 (see main.py).
     """
 
     def __init__(
@@ -167,6 +172,11 @@ class UncertaintyWeighting(nn.Module):
     (classification form: L_k / sigma_k^2 + log sigma_k). The 0.5 * s_k term
     stops the trivial solution s_k -> inf. With s_k = 0 at init the loss is
     exactly L_intent + L_slot, so training starts from the plain-sum baseline.
+
+    Not used in the final model. For a fixed L_k the best weight exp(-s_k) is
+    1 / (2 * L_k). Both training losses fell below 0.1, so both weights grew and
+    their ratio stayed near 1: the method scaled the loss and did not balance the
+    tasks.
     """
 
     def __init__(self, n_tasks=2):
