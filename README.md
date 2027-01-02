@@ -50,4 +50,7 @@ A word has one slot label but can become several subtokens. In `collate_fn` I us
 
 BERT reads the intent from [CLS] at position 0. GPT-2 reads it from the last real token, which I find with the attention mask; it also pads with eos and needs `add_prefix_space=True` to accept words that are already split.
 
-Label ids depend on the order of a Python `set()`, which changes from one process to the next. That's why 2.A and 2.B save the vocabularies together with the weights in `bin/`.
+Label ids depend on the order of a Python `set()`, which changes from one process to the next. That's why 2.A and 2.B save the vocabularies together with the weights in `bin/`, with the following checkpoint formats:
+- `LM/part_A/bin/best_model.pt` and `LM/part_B/bin/best_model.pt`: plain PyTorch `state_dict()`.
+- `NLU/part_A/bin/best_model.pt`: dict `{"model", "w2id", "slot2id", "intent2id"}` (`"model"` holds the `state_dict()`).
+- `NLU/part_B/bin/best_model_{bert,gpt2}.pt`: dict `{"model", "slot2id", "intent2id", "model_name"}`.
